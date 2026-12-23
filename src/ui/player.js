@@ -10,7 +10,7 @@ export function createPlayer({ hud, session, click, getTime, setTime }) {
     <div class="pl-c"><button class="key sq" type="button" data-pl="again" aria-label="From the start">${ICONS.restart}</button><button class="key sq pl-p" type="button" data-pl="play" aria-label="Pause"></button><button class="key tn pl-s" type="button" data-pl="speed" aria-label="Speed"></button><button class="key pl-cam" type="button" data-pl="cam" aria-pressed="true">${ICONS.camera}<span></span></button><button class="key sq load-b" type="button" data-do="load" aria-pressed="false" aria-label="Load view">${ICONS.load}</button><button class="key sq smoke-b" type="button" data-do="smoke" aria-pressed="false" aria-label="Volumetric smoke">${ICONS.smoke}</button></div>
     <div class="pl-a"><button class="btn hotb" type="button" data-pl="over">Take over</button><button class="btn" type="button" data-pl="save">Save</button><button class="btn" type="button" data-pl="export">Export</button><button class="btn" type="button" data-pl="close">Close</button></div>`;
   hud.append(el); const $ = s => el.querySelector(s), bar = $('.pl-t');
-  let on = false, n = 0, end = 1, over = false, drag = null, idle = 0, before = .6, speed = .6, wait = false;
+  let on = false, n = 0, end = 1, over = false, drag = null, idle = 0, before = 1, speed = 1, wait = false;
   const paintBar = () => { const v = drag != null ? drag : Math.min(1, n / end); bar.style.setProperty('--v', v); $('.pl-n').textContent = clockText(v * end); bar.setAttribute('aria-valuenow', Math.round(v * end / 60)); bar.setAttribute('aria-valuetext', clockText(v * end)); };
   const paint = () => { const p = over || getTime() === 0, b = $('.pl-p'); b.innerHTML = p ? ICONS.play : ICONS.pause; b.setAttribute('aria-label', p ? 'Play' : 'Pause'); $('.pl-s').textContent = WORD[speed]; const c = $('.pl-cam'); c.lastElementChild.textContent = session.follow ? 'Recorded' : 'Free'; c.classList.toggle('on', session.follow); c.setAttribute('aria-pressed', session.follow); };
   const wake = () => { idle = 0; el.classList.remove('dim'); };
@@ -23,7 +23,7 @@ export function createPlayer({ hud, session, click, getTime, setTime }) {
   let marks = [];
   return {
     get on() { return on; }, el, wake,
-    start(m) { if (!on) before = getTime() || .6; on = true; end = Math.max(1, m.end); marks = m.marks; n = 0; over = false; wait = false; speed = .6; el.hidden = false; hud.classList.add('replay'); setTime(speed, true);
+    start(m) { if (!on) before = getTime() || 1; on = true; end = Math.max(1, m.end); marks = m.marks; n = 0; over = false; wait = false; speed = 1; el.hidden = false; hud.classList.add('replay'); setTime(speed, true);
       $('.pl-e').textContent = clockText(end); $('.pl-m').innerHTML = marks.slice(0, 300).map(k => `<i class="k-${k.kind}" style="--v:${Math.min(1, k.n / end)}" title="${KIND[k.kind] || ''}"></i>`).join(''); wake(); paint(); paintBar(); },
     leave() { if (!on) return; on = false; el.hidden = true; hud.classList.remove('replay'); setTime(before, true); },
     ended() { over = true; wake(); paint(); }, arrived() { wait = false; paint(); }, paint,

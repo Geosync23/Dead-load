@@ -95,7 +95,7 @@ export function createC4({ S, send, hud, click, buzz, store, toast, began, setTi
   const single = () => S.spread === 'one' && S.floors === 'this';
 
   function detonate() {
-    const n = charges.size; if (!n || cd) return click('deny'); if (S.time === 0) setTime(.6); if (beforeBoom) beforeBoom(); began(); const u = used(), k = S.time, nn = by(), d = {};
+    const n = charges.size; if (!n || cd) return click('deny'); if (S.time === 0) setTime(1); if (beforeBoom) beforeBoom(); began(); const u = used(), k = S.time, nn = by(), d = {};
     u.forEach(g => d[g] = +(delayOf(g, u) * k).toFixed(3)); const big = Math.max(...u.map(g => nn[g])), stag = Math.min(S.stagger * .6, 3 / big); // a packed group still goes off within about 3 s
     send({ c: 'boom', delays: d, stagger: +(stag * k).toFixed(4) }); onBoom(n); click('detonate'); buzz([30, 40, 90]); shut(); if (sheet) togglePhases(false); mode = 'place'; batches.length = 0;
     const order = u.map(g => ({ g, t: d[g], n: nn[g], done: false })).sort((a, b) => a.t - b.t), end = order[order.length - 1].t; cd = { t: 0, order, end, tick: -1, tail: big * stag * k + .4 }; purge = 0;

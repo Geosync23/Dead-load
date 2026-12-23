@@ -31,7 +31,7 @@ const num = n => Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ',');
 export function createUI({ world, send, audio, fx, buildings, onBuilding, onReset, current, quality, session, platform }) {
   const hud = $('#hud') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'hud' })), canvas = $('#view');
   const S = { // everything the player can set
-    tool: 'hammer', hammer: .38, c4: .45, stagger: .12, lance: .5, winch: .6, wmass: .5, wh: .4, amp: .45, freq: .45, wave: .45, mass: .5, speed: .42, dens: .72, rad: .45, time: .6, load: false,
+    tool: 'hammer', hammer: .38, c4: .45, stagger: .12, lance: .5, winch: .6, wmass: .5, wh: .4, amp: .45, freq: .45, wave: .45, mass: .5, speed: .42, dens: .72, rad: .45, time: 1, load: false,
     tips: store.get('tips', false), sound: store.get('sound', true), buzz: store.get('buzz', true), smoke: store.get('smoke', 'classic'), quality: quality || 'high', building: current || (buildings[0] && buildings[0].id),
   };
   const speed = () => 15 + 145 * Math.pow(S.speed, 1.35), radius = () => .2 + .9 * S.rad, dens = () => density(S.dens);
@@ -161,7 +161,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   // Quake: shakes across the screen, so the sway is always in view
   let shaking = false, quakeNow = null;
   function sendQuake() { const e = world.three.camera.matrixWorld.elements; send({ c: 'quake', on: true, amp: S.amp, freq: freq(), dir: Math.atan2(e[2], e[0]) }); }
-  function shake(b) { if (b === shaking) return; shaking = b; if (b) { if (S.time === 0) setTime(.6); began(); sendQuake(); buzz([20, 30, 20, 30, 40]); } else send({ c: 'quake', on: false }); for (const k of hud.querySelectorAll('.shake')) { k.setAttribute('aria-pressed', b); k.classList.toggle('run', b); k.firstElementChild.textContent = b ? 'Stop' : 'Start'; } }
+  function shake(b) { if (b === shaking) return; shaking = b; if (b) { if (S.time === 0) setTime(1); began(); sendQuake(); buzz([20, 30, 20, 30, 40]); } else send({ c: 'quake', on: false }); for (const k of hud.querySelectorAll('.shake')) { k.setAttribute('aria-pressed', b); k.classList.toggle('run', b); k.firstElementChild.textContent = b ? 'Stop' : 'Start'; } }
 
   // Water: how much is on the move and how much has settled
   function paintWater() {
@@ -184,7 +184,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
         case 'c4': c4.act(c); break;
         case 'winch': hook(c); break;
         case 'lance': burn = [c.x, c.y]; began(); run.cuts++; sendBurn(); audio.ui('lanceOn'); setTimeout(() => { if (!input.dragging) { burn = null; audio.ui('lanceOff'); } }, 220); break;
-        case 'wave': if (S.time === 0) setTime(S.speedV || .6); began(); run.waves++; send({ c: 'wave', o: r.o, d: r.d, size: S.wave }); buzz(14); break;
+        case 'wave': if (S.time === 0) setTime(S.speedV || 1); began(); run.waves++; send({ c: 'wave', o: r.o, d: r.d, size: S.wave }); buzz(14); break;
         case 'drop': began(); run.drops++; send({ c: 'drop', o: r.o, d: r.d, mass: S.wmass, height: dropH() }); audio.ui('release'); buzz([10, 30, 10]); break;
         case 'cannon': began(); run.balls++; send({ c: 'cannon', o: r.o, d: r.d, speed: speed(), density: dens(), radius: radius() }); audio.ui('cannon', S.rad); fx.muzzle && fx.muzzle(r.o, r.d); buzz(26); break;
         case 'cut': began(); run.cuts++; send({ c: 'cutTap', o: r.o, d: r.d }); audio.ui('cutOn'); setTimeout(() => cutting || audio.ui('cutOff'), 150); trail = [[c.x - 34, c.y + 9, performance.now()], [c.x + 34, c.y - 9, performance.now()]]; buzz(10); break;
@@ -264,7 +264,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   }
 
   // ---- global switches ----------------------------------------------------------------------------
-  function setTime(v, quiet) { S.time = v; if (v) S.speedV = v; send({ c: 'time', scale: v }); fx.setTimeScale && fx.setTimeScale(v); audio.setTimeScale && audio.setTimeScale(v); for (const b of hud.querySelectorAll('.pause-b')) { b.classList.toggle('on', v === 0); b.setAttribute('aria-pressed', v === 0); b.setAttribute('aria-label', v ? 'Pause' : 'Play'); b.innerHTML = v ? ICONS.pause : ICONS.play; } $('.speed-b', hud).textContent = speedName(S.speedV || .6); hud.classList.toggle('paused', v === 0); if (!quiet) click('toggle'); }
+  function setTime(v, quiet) { S.time = v; if (v) S.speedV = v; send({ c: 'time', scale: v }); fx.setTimeScale && fx.setTimeScale(v); audio.setTimeScale && audio.setTimeScale(v); for (const b of hud.querySelectorAll('.pause-b')) { b.classList.toggle('on', v === 0); b.setAttribute('aria-pressed', v === 0); b.setAttribute('aria-label', v ? 'Pause' : 'Play'); b.innerHTML = v ? ICONS.pause : ICONS.play; } $('.speed-b', hud).textContent = speedName(S.speedV || 1); hud.classList.toggle('paused', v === 0); if (!quiet) click('toggle'); }
   function setLoad(b) { S.load = b; world.setLoadView(b); fx.setLoadView && fx.setLoadView(b); for (const k of hud.querySelectorAll('.load-b')) { k.classList.toggle('on', b); k.setAttribute('aria-pressed', b); } el.legend.hidden = !b; hud.classList.toggle('xray', b); click('toggle'); }
   function setTips(b, quiet) { S.tips = b; store.set('tips', b); world.setTips(b); const k = $('.tips-b', hud); k.classList.toggle('on', b); k.setAttribute('aria-pressed', b); if (b) send({ c: 'tips' }); paintTip(); if (!quiet) click('toggle'); }
 
@@ -319,7 +319,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     setups: () => openSheet('saved', 'setups'), replays: () => openSheet('saved', 'replays'), smoke: () => { setSmoke(S.smoke === 'classic' ? 'volumetric' : 'classic'); click('toggle'); },
     runBack: () => { if (saved.last) { click('open'); fx.clear(); session.restore(saved.last); } }, watchRun: () => { click('open'); capture('replay', shot).then(watch).catch(() => toast('The recording could not be read')); },
     sites: () => openSheet('sites'), settings: () => openSheet('settings'), close: () => { click(); closeSheet(); }, rebuild: () => { click('open'); rebuild(); }, load: () => setLoad(!S.load), tips: () => setTips(!S.tips), boom: () => { if (hud.classList.contains('picking')) DO.picker(); c4.detonate(); },
-    pause: () => setTime(S.time ? 0 : S.speedV || .6), speed: () => setTime(SPEEDS[(SPEEDS.indexOf(S.speedV || .6) + 1) % SPEEDS.length]), mini: () => { autoMini = false; click('toggle'); setMini(!hud.classList.contains('mini')); }, picker: () => { const b = hud.classList.toggle('picking'); $('.bub', hud).setAttribute('aria-expanded', b); if (!b) c4.shut(); click(b ? 'open' : 'click'); placeNotch(); },
+    pause: () => setTime(S.time ? 0 : S.speedV || 1), speed: () => setTime(SPEEDS[(SPEEDS.indexOf(S.speedV || 1) + 1) % SPEEDS.length]), mini: () => { autoMini = false; click('toggle'); setMini(!hud.classList.contains('mini')); }, picker: () => { const b = hud.classList.toggle('picking'); $('.bub', hud).setAttribute('aria-expanded', b); if (!b) c4.shut(); click(b ? 'open' : 'click'); placeNotch(); },
     undo: () => c4.undo(), phases: () => c4.togglePhases(), retag: () => c4.setMode('group'), strip: () => c4.setMode('remove'), editDone: () => c4.setMode('place'), clearG: () => c4.clear(S.g), shake: () => shake(!shaking), drain: () => { send({ c: 'waterClear' }); audio.ui('drain'); click(); }, unhook: () => { send({ c: 'winchOff' }); winch = pull = null; click(); },
     floorUp: () => near.step(1), floorDown: () => near.step(-1), nearOut: () => near.out(),
     c4clear: () => c4.clear(), home: () => { near.reset(); world.resetView(); click(); closeSheet(); }, clearBalls: () => { send({ c: 'clearBalls' }); click(); closeSheet(); }, hintOk: () => { hideHint(); click(); }, hintShow: () => { closeSheet(); el.hint.hidden = false; click(); },

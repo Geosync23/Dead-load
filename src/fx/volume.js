@@ -33,13 +33,16 @@ const SPLAT_VS = /* glsl */`attribute vec4 iPos, iA, iC; varying vec3 vL; varyin
     vL = vec3(position.x, (y - iPos.y) / r, position.y);
     float sig = -log(1. - min(.93, iA.z)) / (r0 * .95) * pow(r0 / r, 3.);                // as opaque through the middle as the card
     float dark = clamp(1. - dot(iC.rgb, vec3(.36, .4, .24)) / .60, 0., 1.);
-    vD = vec4(sig, sig * iA.w, sig * dark, iA.x + iA.y * 1.7); vE = iC.w;
+    vD = vec4(sig, sig * iA.w, sig * dark, fract(iA.y) * 61.7 + floor(iA.y) * 13.1); vE = iC.w;
   }`;
 const SPLAT_FS = /* glsl */`varying vec3 vL; varying vec4 vD; varying vec2 vU; varying float vE;
   void main(){
     if (vU.x < 0. || vU.y < 0. || vU.x > 1. || vU.y > 1.) discard;
-    float r2 = dot(vL, vL); if (r2 >= 1.) discard; float f = 1. - r2; f *= f;
-    vec3 q = vL * 3.6 + vD.w * vec3(1., 2.3, -1.7); float n = sin(q.x + sin(q.y * 1.3)) * sin(q.y + sin(q.z * 1.2)) * sin(q.z + sin(q.x * 1.4));   // lumps that travel with the puff
+    // no two puffs alike: each has its own orientation, proportions, lump size and lean, all from one random number
+    vec4 h = fract(sin(vD.w * vec4(12.99, 78.23, 37.72, 53.11)) * vec4(43758.5, 22578.1, 19642.3, 31415.9)); float c1 = cos(h.x * 6.283), s1 = sin(h.x * 6.283), c2 = cos(h.y * 6.283), s2 = sin(h.y * 6.283);
+    vec3 l = vec3(c1 * vL.x - s1 * vL.z, vL.y, s1 * vL.x + c1 * vL.z); l = vec3(l.x, c2 * l.y - s2 * l.z, s2 * l.y + c2 * l.z); vec3 e = l * mix(vec3(.88), vec3(1.28), h.zwx) + (h.wxy - .5) * .30 * dot(vL, vL);
+    float r2 = max(dot(e, e), dot(vL, vL)); if (r2 >= 1.) discard; float f = 1. - r2; f *= f;
+    vec3 q = l * mix(2.3, 5.6, h.w) + h.xyz * 40.; float n = sin(q.x + sin(q.y * 1.3)) * sin(q.y + sin(q.z * 1.2)) * sin(q.z + sin(q.x * 1.4));   // lumps that travel with the puff
     f *= max(0., 1. + n * 1.1 - vE * .55); gl_FragColor = vec4(vD.xyz * f * 1.9, 0.);
   }`;
 const LIGHT_FS = /* glsl */`varying vec2 vUv; uniform sampler2D tA; uniform vec3 uSun;
@@ -52,6 +55,7 @@ const LIGHT_FS = /* glsl */`varying vec2 vUv; uniform sampler2D tA; uniform vec3
 const PACK_FS = /* glsl */`varying vec2 vUv; uniform sampler2D tA;
   void main(){ vec2 t = vUv * TILE, c = floor(t); vec4 a = texture2D(tA, vUv), b = texture2D(tA, tile(fract(t), c.y * ${TX}. + c.x + 1.)); gl_FragColor = vec4(a.r, b.r, a.g, b.g); }`;
 const MARCH_FS = VOL + /* glsl */`varying vec2 vUv; uniform highp sampler3D tN; uniform sampler2D tS; uniform vec3 uSun, uSunCol, uSky; uniform float uTime, uDim, uHot, uPix; uniform vec4 uL[2];
+  const mat3 R1 = mat3(.803, .362, -.473, -.497, .841, -.200, .325, .396, .859), R2 = mat3(.512, -.710, .483, .786, .614, .069, -.346, .344, .873);
   // smoothed lookup: plain trilinear filtering shows its cells close up
   vec3 N(vec3 q, float l){ if (l < .6) { vec3 h = q * 64. - .5, i = floor(h), w = h - i; q = (i + w * w * (3. - 2. * w) + .5) / 64.; } return textureLod(tN, q, l).rgb; }
   void main(){
@@ -68,9 +72,12 @@ const MARCH_FS = VOL + /* glsl */`varying vec2 vUv; uniform highp sampler3D tN; 
         float s0 = z - coarse / len, s1 = z; for (int k = 0; k < 3; k++) { float sm = (s0 + s1) * .5; if (V((uCam + d * sm - uO) / uS).x < .012) s0 = sm; else s1 = sm; }
         z = s1 + fine * j * .4 / len; p = uCam + d * z; u = (p - uO) / uS; v = V(u); } }
       float shape = 1. - exp(-v.x * 2.6), lod = max(0., log2(z * uPix * 20.));
-      vec3 q = p * .07 - vec3(uTime * .010, uTime * .034, uTime * .006), n1 = N(q, max(0., lod - 1.6)), n2 = N(q * 3.07 + n1.r * .12 + vec3(.37, uTime * -.03, .11), lod), n = n1 * .62 + n2 * .38;
-      if (lod < .1) n += (N(q * 9.7 + n2.r * .2, 0.) - .5) * .22 * smoothstep(26., 10., z);     // one more octave right in front of the lens
-      float e = shape * 1.30 - (1. - n.r) * 1.3, sig = v.x * smoothstep(.0, .10, e) * 5. * smoothstep(1., 9., z) + v.x * .05, ds = min(mix(coarse * .8, fine, min(1., shape * 2.2)), (end - z) * len + .02), al = 1. - exp(-sig * ds);
+      // The billow texture tiles, the cloud must not: a slow warp bends space differently everywhere, every octave is turned to its own odd angle
+      // (so their repeats never line up), and the same slow field makes some parts dense and cauliflowered, others thin and torn.
+      vec3 w0 = textureLod(tN, p.zxy * vec3(.0113, .0171, .0127) + vec3(.13, .57 - uTime * .004, .31), 1.5).rgb, w = (w0 - .5) + .35 * sin(p.yzx * vec3(.173, .119, .141) + p.zxy * vec3(.067, .093, .057));
+      vec3 q = R1 * p * (.061 + .010 * w0.g) + w * .55 - vec3(uTime * .010, uTime * .034, uTime * .006), n1 = N(q, max(0., lod - 1.6)), n2 = N(R2 * p * .193 + w * .9 + n1.r * .16 + vec3(.37, uTime * -.03, .11), lod), n = mix(n1, n2, .30 + .22 * w0.b);
+      if (lod < .1) n += (N(R1 * p.zxy * .611 + w + n2.r * .2, 0.) - .5) * .22 * smoothstep(26., 10., z);     // one more octave right in front of the lens
+      float e = shape * 1.30 - (1. - n.r) * mix(.95, 1.65, smoothstep(.30, .70, w0.r)), sig = v.x * smoothstep(.0, .10, e) * 5. * smoothstep(1., 9., z) + v.x * .05, ds = min(mix(coarse * .8, fine, min(1., shape * 2.2)), (end - z) * len + .02), al = 1. - exp(-sig * ds);
       if (al > .002) {
         float rel = clamp(.46 + (n.r - n.g) * 2.9, 0., 1.), up = clamp(.5 + (n.r - n.b) * 2.2, 0., 1.), sunT = v.y;
         vec3 alb = vec3(.755, .715, .655), c = uSunCol * sunT * (.10 + 2.3 * rel * rel + phase * (1. - shape * .6)) + uSky * (.34 + .66 * up) * (.25 + .75 * sunT) * mix(1., .72, smoothstep(-.02, .45, e));

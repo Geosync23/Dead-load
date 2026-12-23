@@ -1,7 +1,7 @@
 // A replay is the list of what was done and when, plus which building it was done to. The simulation is exactly repeatable
 // (see detmath.js, Sim.still), so a few kilobytes bring back the whole collapse and the camera stays free.
 import {QUIET} from './sim.js';
-export const TAPE_VERSION=1,SIM_BUILD=4; // raise SIM_BUILD whenever the simulation or the buildings change in a way that alters results
+export const TAPE_VERSION=1,SIM_BUILD=5; // raise SIM_BUILD whenever the simulation or the buildings change in a way that alters results
 const SKIP=new Set(['c4preview','pick','tips','time','view','note']),r4=v=>typeof v==='number'?Math.round(v*1e4)/1e4:Array.isArray(v)?v.map(r4):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,r4(x)])):v;
 export class Recorder{
   constructor(meta){this.meta=meta;this.log=[];this.hash=[];this.view=null;this.viewed='';this.seen=0;}

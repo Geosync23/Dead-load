@@ -129,34 +129,33 @@ const fragSurface = /* glsl */`
   }
   #endif
 
-  // ---- damage: crack network creeping out from random seeds, then spalling ----
-  float dmg = clamp(max(vK.z, (vK.y-0.82)*0.45*(1.0-vLoose)), 0.0, 1.0);
-  if(m < 7 || m == 11){
-    vec4 cr = texture2D(uCrack, uv*0.17 + (nS.rg-0.5)*0.035);
-    float grow = clamp(dmg*1.75 - cr.a*0.85, 0.0, 1.0), aa = fwidth(uv.x)+fwidth(uv.y);
-    float wd = grow*0.075; 
-    float line = grow > 0.0 ? 1.0-smoothstep(wd*0.35, wd+aa*0.10+0.004, cr.r) : 0.0;
-    float g2 = clamp(dmg*2.2-0.8-cr.a*0.7, 0.0, 1.0);
-    float line2 = g2 > 0.0 ? 1.0-smoothstep(g2*0.05, g2*0.11+aa*0.2+0.004, cr.g) : 0.0;
-    // cracks are lines, never a tint: they fade out where they would only average to grey (the load view tells the load, not the finish)
-    float ln = max(line, line2*0.8)*clamp(1.35-aa*2.2, 0.0, 1.0); col *= 1.0-0.86*ln; bump += (cr.rg-0.5)*ln;
+  // ---- damage: a network of real, connected cracks that opens region by region. Only damage drives it (never momentary stress), so cracks
+  // only ever grow, and they are thin lines in a darker shade of the same finish: from afar the surface keeps its colour.
+  float dmg = clamp(vK.z, 0.0, 1.0);
+  if((m < 7 || m == 11) && dmg > 0.02){
+    vec2 cu = uv*0.115 + (nL.rg-0.5)*0.16 + (nS.gb-0.5)*0.022; float rg = texture2D(uNoise, uv*0.083+vec2(0.31,0.77)).g*0.55 + nL.b*0.45;
+    vec4 cr = texture2D(uCrack, cu, -1.0), cf = texture2D(uCrack, cu*2.6+0.37, -1.0);
+    float a = smoothstep(0.0, 0.22, dmg*1.05 - 0.10 - (rg-0.30)*1.35), b2 = smoothstep(0.0, 0.25, dmg*1.05 - 0.52 - (rg-0.30)*1.2);   // main cracks first, a finer net only where it is really broken
+    float w1 = 0.034*a*(0.35+1.1*nS.r), w2 = 0.026*b2, f1 = max(fwidth(cr.r), 0.006), f2 = max(fwidth(cf.r), 0.008);
+    float l1 = (1.0-smoothstep(w1, w1+f1*1.2, cr.r))*min(1.0, w1*4.0/f1)*step(0.001,a), l2 = (1.0-smoothstep(w2, w2+f2*1.2, cf.r))*min(1.0, w2*2.8/f2)*step(0.001,b2);
+    float ln = max(l1, l2*0.7); col *= 1.0-0.72*ln; bump += (cr.rg-0.5)*ln*0.8;
   }
   // finish stays even: no soot, no dust coat, nothing that gives away what is about to fall
-  float loose = vLoose, heat = max(vK.w-1.0, 0.0);
+  float heat = max(vK.w-1.0, 0.0);
 
   // ---- cheap ambient occlusion: storey junctions, interior depth, ground contact ----
   float ao = 1.0;
   {
     float inside = vIn*mix(1.0, 0.72, uClose);
     if(m == 2 || m == 5 || m == 3 || m == 6){
-      ao *= mix(1.0, 0.30, inside);
+      ao *= mix(1.0, 0.52, inside);
       if(wall) ao *= mix(0.62,1.0, smoothstep(0.0,0.75,storeyY))*mix(0.55,1.0, smoothstep(0.0,0.8,hs-storeyY));
       else if(rn.y < 0.0) ao *= 0.80;
-    } else if(m == 0) ao *= mix(1.0,0.45,inside);
+    } else if(m == 0) ao *= mix(1.0,0.72,inside);
     if(m == 1 || m == 11) ao *= wall ? 1.0 : (rn.y<0.0 ? 0.55 : 1.0);
   }
-  ao = mix(ao, max(ao, 0.92), loose);   // daylight returns only once a piece has really left its room
-  ao *= mix(0.62, 1.0, smoothstep(0.0, 1.6, vDlW.y));
+  // all of this is tied to where a piece was BUILT: it keeps exactly the same tone while it breaks, falls and lies in the heap
+  ao *= mix(0.70, 1.0, smoothstep(0.0, 1.6, vRest.y));
   dlEm = heat > 0.0 ? dlHeat(clamp(heat*(1.12 - 0.9*(1.0-heat)*nL.g - 0.25*nS.b*(1.0-heat)), 0.0, 1.0)) : vec3(0.0);
   dlAO = ao; dlBump = bump; dlRo = ro; dlMe = me;
   diffuseColor.rgb = col;

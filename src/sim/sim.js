@@ -47,11 +47,12 @@ export class Sim{
     w.step(this.eq);this.eq.clear();B.props=B.props.filter(p=>this.placeProp(p));
     this.links=[];this.latent=[];this.linkId=1;this.c4=[];this.c4Id=1;this.balls=[];this.ballId=1;this.wreck=null;this.boomQ=[];
     this.dirty=new Set();this.impulses=[];this.standing=1;this.wasDown=false;this.strain=.4;this.topY=B.info.height;this.stepMs=0;this.chunkDirty=true;this.geoOut=new GeoWriter();this.awake=0;this.hitN=new Map();
-    this.still=false;this.touched=false;this.rested=0;this.chOut=null;this.hash=0;this.solverQuiet=0;this.births=[];this.plan=new Planner(this);this.gear=new Gear(this);this.qname=quality;this.water=new Water(this);
+    this.onto=new Map();this.calmT=0;this.still=false;this.touched=false;this.rested=0;this.chOut=null;this.hash=0;this.solverQuiet=0;this.births=[];this.plan=new Planner(this);this.gear=new Gear(this);this.qname=quality;this.water=new Water(this);
   }
   built(){const{sim,...b}=this.B;return b;}
   rand(a,b){return a+(b-a)*this.rnd();}
-  emit(e){if((e.e==='dust'||e.e==='powder')&&this.water?.on&&e.p&&this.water.wet(e.p)){if(this.rnd()<.75)return;e.s*=.35;} // soaked concrete does not raise dust
+  emit(e){if(this.calmT>90&&(e.e==='dust'||e.e==='powder')&&e.s){const k=1-(this.calmT-90)/170;if(k<=.05)return;e.s*=k;} // grinding rubble in an otherwise quiet heap raises nothing
+    if((e.e==='dust'||e.e==='powder')&&this.water?.on&&e.p&&this.water.wet(e.p)){if(this.rnd()<.75)return;e.s*=.35;} // soaked concrete does not raise dust
     if(this.events.length<420||e.id!==undefined||e.list)this.events.push(e);}
   at(t,fn){this.later.push({t:this.time+t,fn});}
 
@@ -67,7 +68,7 @@ export class Sim{
     let co;try{co=this.world.createCollider(desc,body);}catch(e){co=this.world.createCollider(RAPIER.ColliderDesc.ball(.1).setTranslation(cx,cy,cz).setMass(this.S.m[i]),body);}
     this.col[i]=co;this.byHandle.set(co.handle,i);
   }
-  uncollide(i,wake=true){const c=this.col[i];if(c){this.byHandle.delete(c.handle);this.world.removeCollider(c,wake);this.col[i]=null;}}
+  uncollide(i,wake=true){if(this.onto?.size)this.release(i);const c=this.col[i];if(c){this.byHandle.delete(c.handle);this.world.removeCollider(c,wake);this.col[i]=null;}}
   cls(a,b){const e=i=>this.eid[i]<0?null:this.els[this.eid[i]],A=e(a),B=e(b);if(!A||!B)return'base';if(A.infill||B.infill)return'infill';
     const r=['parapet','wall','balcony','slab','bridge','girder','shell','core','col'];return r[Math.min(r.indexOf(A.type),r.indexOf(B.type))]||'slab';}
   makeBond(a,b,ct,dmg=0,scale=1){
@@ -111,7 +112,7 @@ export class Sim{
     const r=this.slots[s];Object.assign(r,{rb,prop:p,pmass:H,asleep:true,cap:p.type==='tank'?9e5:3.2e4+H*60});p.slot=s;this.byHandle.set(c.handle,-s);
   }
   newSlot(kind){let s=this.freeSlots.pop();if(s===undefined){if(this.slotHi>=MAX_SLOTS)return -1;s=this.slotHi++;}this.slots[s]={kind,rb:null,nodes:[],q:[0,0,0,1],t:[0,0,0],v:[0,0,0],w:[0,0,0],slow:0,asleep:false,hot:0};return s;}
-  dropSlot(s){const r=this.slots[s];if(!r)return;if(r.rb)this.world.removeRigidBody(r.rb);this.slots[s]=null;this.freeSlots.push(s);}
+  dropSlot(s){const r=this.slots[s];if(!r)return;if(r.kind==='prop')this.release(-s);if(r.rb)this.world.removeRigidBody(r.rb);this.slots[s]=null;this.freeSlots.push(s);}
   toWorld(s,x,y,z,o=[0,0,0]){const r=this.slots[s];rot(r.q,x,y,z,o);o[0]+=r.t[0];o[1]+=r.t[1];o[2]+=r.t[2];return o;}
   toRest(s,p){const r=this.slots[s];return irot(r.q,p[0]-r.t[0],p[1]-r.t[1],p[2]-r.t[2],[0,0,0]);}
   nodePos(i,o){const c=this.S.c,v=this.vis,k=i*3;return this.toWorld(this.S.isl[i],c[k]+v[k],c[k+1]+v[k+1],c[k+2]+v[k+2],o);}
@@ -149,7 +150,7 @@ export class Sim{
     let best=-1,bv=0;
     for(const{p,m,free,k}of keep){
       const id=S.n;S.node(id,m.c,m.V*rho,m.V,false);for(let d=0;d<6;d++)S.u[id*6+d]=u[d];for(let d=0;d<3;d++){this.vis[id*3+d]=this.vis[i*3+d];this.u0[id*3+d]=this.u0[i*3+d];}
-      this.poly[id]=p;this.eid[id]=this.eid[i];this.flag[id]=1;S.isl[id]=slot;r.nodes.push(id);this.ndmg[id]=this.ndmg[i]*.6;this.dusty[id]=Math.min(.8,this.dusty[i]*.7+.15);this.lastHit[id]=this.lastHit[i];this.scorch[id]=this.scorch[i];this.vutil[id]=this.vutil[i];
+      this.poly[id]=p;this.eid[id]=this.eid[i];this.flag[id]=1;S.isl[id]=slot;r.nodes.push(id);this.ndmg[id]=this.ndmg[i];this.dusty[id]=Math.min(.8,this.dusty[i]*.7+.15);this.lastHit[id]=this.lastHit[i];this.scorch[id]=this.scorch[i];this.vutil[id]=this.vutil[i];
       this.collider(id,r.rb,slot===0);this.geoOut.poly(p,id);for(const f of p.f)this.verts+=f.v.length/3;out.push({id,free,k,V:m.V});
       if(m.V>bv){bv=m.V;best=id;}
     }
@@ -183,6 +184,7 @@ export class Sim{
     this.dirty.clear();
   }
   detach(c,from){
+    if(from)this.thaw(from);else if(c.length>3)this.calmT=0;
     const S=this.S,r=this.slots[from];let V=0,m=0,x=0,y=0,z=0;for(const i of c){V+=S.vol[i];m+=S.m[i];x+=S.c[i*3]*S.m[i];y+=S.c[i*3+1]*S.m[i];z+=S.c[i*3+2]*S.m[i];}
     // under heavy load the smallest crumbs become dust instead of bodies
     let slot=-1;const crowd=this.awake/this.q.awake,min=crowd>1.3?.05+Math.min(.09,(crowd-1.3)*.09):.009;const crumb=c.length===1&&V<min;if(V>.009&&!crumb)slot=this.newSlot('isl');
@@ -201,8 +203,24 @@ export class Sim{
     this.chunkDirty=true;
   }
   /** out of slots: turn the smallest resting crumbs to dust */
+  // ---------------------------------------------------------------- rest
+  // One wobbling piece keeps a whole heap awake in a physics engine. So whatever has come to rest on solid ground, or on something
+  // already at rest, is set in place: it costs nothing, makes no dust, and is let go the moment something hits it or its support goes.
+  thaw(s){const r=this.slots[s];if(!r||!r.frozen)return;r.frozen=false;r.asleep=false;r.p0=null;r.quiet=0;r.slow=0;r.touch=Math.min(r.touch||0,46);r.sp0=0;r.vy0=0;r.w0=0;r.at=r.cw?.slice();r.rb.setBodyType(RAPIER.RigidBodyType.Dynamic,true);}
+  /** what rested on this piece is free again; it frees the next layer only if it really moves */
+  release(key){const l=this.onto.get(key);if(!l)return;this.onto.delete(key);for(const[t,id]of l){const r=this.slots[t];if(r?.frozen&&r.fid===id)this.thaw(t);}}
+  letGo(s,r){r.at=null;if(r.kind==='prop')this.release(-s);else for(const i of r.nodes)this.release(i);}
+  tryFreeze(s,r){const S=this.S,cols=r.kind==='prop'?[r.rb.collider(0)]:r.nodes.map(i=>this.col[i]),near=[],y=r.cw[1];let held=false;
+    for(const c of cols){if(!c)continue;this.world.contactPairsWith(c,o=>{const k=this.byHandle.get(o.handle);if(k===undefined){let t=false;this.world.contactPair(c,o,m=>{if(m.numContacts())t=true;});if(t)held=true;return;}const t=k>0?S.isl[k]:-k;if(t===s)return;const O=this.slots[t];if(!O||O.kind==='ball')return;
+        let hit=false;this.world.contactPair(c,o,m=>{if(m.numContacts())hit=true;});if(!hit)return;near.push(k);if((!t||O.frozen)&&(k>0?this.nodePos(k,T)[1]:O.cw?.[1]??0)<y+.15)held=true;});}
+    if(!held)return false;r.frozen=true;r.asleep=true;r.fid=this.fid=(this.fid||0)+1;r.v[0]=r.v[1]=r.v[2]=r.w[0]=r.w[1]=r.w[2]=0;r.hot=0;r.rb.setBodyType(RAPIER.RigidBodyType.Fixed,false);
+    for(const k of near){let l=this.onto.get(k);if(!l)this.onto.set(k,l=[]);l.push([s,r.fid]);}return true;}
+  settle(){const ct=++this.calmT;if(this.gear.shaking)return;const loose=.05+Math.min(.32,Math.max(0,ct-60)*.0011)+Math.min(1,Math.max(0,ct-900)*.002);
+    for(let s=1+(this.n%12);s<this.slotHi;s+=12){const r=this.slots[s];if(!r?.rb||r.asleep||r.kind==='ball'||!r.cw||!(r.touch>20)||r.kick>this.n-12)continue;if(this.gear.w&&this.S.isl[this.resolve(this.gear.w.cid)]===s)continue;
+      const p=r.p0;if(p){const d=Math.hypot(p[0]-r.cw[0],p[1]-r.cw[1],p[2]-r.cw[2]),a=1-Math.abs(p[3]*r.q[0]+p[4]*r.q[1]+p[5]*r.q[2]+p[6]*r.q[3]);const big=r.nodes.length>8,lim=big?.03+Math.max(0,ct-600)*.0002:loose;r.quiet=d<lim&&a<(big?2e-5:lim*.06)?(r.quiet||0)+1:0;}
+      r.p0=[r.cw[0],r.cw[1],r.cw[2],r.q[0],r.q[1],r.q[2],r.q[3]];if(r.quiet>=2&&(r.nodes.length<=8||ct>120)&&this.tryFreeze(s,r))r.p0=null;}}
   evict(){let b=[],S=this.S;for(let s=1;s<this.slotHi;s++){const r=this.slots[s];if(r&&r.kind==='isl'&&r.nodes.length===1&&r.asleep)b.push([r.V,s]);}
-    b.sort((x,y)=>x[0]-y[0]);for(const[,s]of b.slice(0,24)){const i=this.slots[s].nodes[0];S.alive[i]=0;this.byHandle.delete(this.col[i].handle);this.col[i]=null;this.flag[i]=0;this.dropSlot(s);}return b.length>0;}
+    b.sort((x,y)=>x[0]-y[0]);for(const[,s]of b.slice(0,24)){const i=this.slots[s].nodes[0];this.release(i);S.alive[i]=0;this.byHandle.delete(this.col[i].handle);this.col[i]=null;this.flag[i]=0;this.dropSlot(s);}return b.length>0;}
 
   // ---------------------------------------------------------------- tools
   /** first thing the finger can SEE along the ray: whatever the close-up cutaway hides from view is passed through (same shape as dlCutK in glsl.js) */
@@ -220,7 +238,7 @@ export class Sim{
       const t=((c[0]-o[0])*n[0]+(c[1]-o[1])*n[1]+(c[2]-o[2])*n[2])/dn;if(t<0||t>tmax)continue;const p=this.toRest(s,[o[0]+d[0]*t,o[1]+d[1]*t,o[2]+d[2]*t]);if(this.inPane(g,p,.03))this.shatterPane(g,imp,[d[0]*5,d[1]*5,d[2]*5]);}}
   inPane(g,p,m){const c=g.c;for(let k=0;k<3;k++){let lo=1e9,hi=-1e9;for(let i=0;i<4;i++){lo=Math.min(lo,c[i*3+k]);hi=Math.max(hi,c[i*3+k]);}if(hi-lo>.01&&(p[k]<lo-m||p[k]>hi+m))return false;}return true;}
   cmd(m){
-    if(!QUIET.has(m.c)){this.still=false;this.rested=0;this.touched=true;}
+    if(!QUIET.has(m.c)){this.still=false;this.rested=0;this.touched=true;this.calmT=0;}
     switch(m.c){
       case'hammer':return this.hammer(m.o,norm(m.d),m.power);
       case'view':this.view=m.k>.1?m:null;return;case'c4':return this.plan.place(m);case'c4preview':return this.plan.preview(m);case'c4fill':return this.plan.fill(m);case'c4undo':return this.plan.undo();case'c4pick':return this.plan.pick(m);case'c4group':return this.plan.group(m);case'c4clear':return this.plan.clear(m.g);case'boom':return this.plan.boom(m);
@@ -240,7 +258,7 @@ export class Sim{
   }
   hammer(o,d,pw){
     const h=this.cast(o,d);if(!h){this.emit({e:'miss'});return;}this.raypanes(o,d,h.t+.05,.3+pw*.7);
-    if(h.node<=0){if(h.prop){const r=this.slots[h.slot],j=60+900*pw+6e4*pw**4;r.rb.applyImpulseAtPoint({x:d[0]*j,y:d[1]*j+j*.3,z:d[2]*j},{x:h.p[0],y:h.p[1],z:h.p[2]},true);if(pw>.45)this.breakProp(h.slot,d.map(x=>x*5));}this.emit({e:'hit',tool:'hammer',p:h.p,n:h.n,k:.15+pw*.4});return;}
+    if(h.node<=0){if(h.prop){this.thaw(h.slot);const r=this.slots[h.slot],j=60+900*pw+6e4*pw**4;r.rb.applyImpulseAtPoint({x:d[0]*j,y:d[1]*j+j*.3,z:d[2]*j},{x:h.p[0],y:h.p[1],z:h.p[2]},true);if(pw>.45)this.breakProp(h.slot,d.map(x=>x*5));}this.emit({e:'hit',tool:'hammer',p:h.p,n:h.n,k:.15+pw*.4});return;}
     this.emit({e:'hit',tool:'hammer',p:h.p,n:h.n,k:.2+.8*pw});this.solverQuiet=0;
     if(pw>.42){ // a swing from a very large person: directional shock
       const k=(pw-.42)/.58,R=.7+k*k*7.5;this.shock([h.p[0]+d[0]*R*.35,h.p[1]+d[1]*R*.35,h.p[2]+d[2]*R*.35],R,.45+k*1.3,d,6+k*k*46);if(k>.55)this.emit({e:'blast',p:h.p,r:R,k:k*.55});return;}
@@ -259,14 +277,14 @@ export class Sim{
       const slot=this.S.isl[j],res=this.replace(j,cells,{free:(q,m)=>Math.abs(m.V-fV)<1e-6||m.V<.004+pw*.02,lose:.35,dmg:.08+pw*.3,min:.0035});
       if(res)for(const r of res)if(r.free)this.impulses.push({i:r.id,v:[-d[0]*1.5+h.n[0]*this.rand(1,3)+this.rand(-1,1),this.rand(.5,2.5),-d[2]*1.5+h.n[2]*this.rand(1,3)+this.rand(-1,1)]});
     }
-    const r=this.slots[s];if(s&&r?.rb){const j=250*pw+30;r.rb.applyImpulseAtPoint({x:d[0]*j*4,y:d[1]*j*4,z:d[2]*j*4},{x:h.p[0],y:h.p[1],z:h.p[2]},true);}
+    const r=this.slots[s];if(s&&r?.rb){this.thaw(s);const j=250*pw+30;r.rb.applyImpulseAtPoint({x:d[0]*j*4,y:d[1]*j*4,z:d[2]*j*4},{x:h.p[0],y:h.p[1],z:h.p[2]},true);}
     this.emit({e:'powder',p:h.p,s:.05+pw*.25});
   }
   /** radial damage: k strength (1 = C4), dir optional push direction, sp = push speed */
   shock(p,R,k,dir,sp,more=0){
     const S=this.S,hit=[];for(let s=0;s<this.slotHi;s++){const r=this.slots[s];if(!r)continue;
       if(r.kind==='isl'||s===0)for(const i of r.nodes){if(!i)continue;this.nodePos(i,T);const x=T[0]-p[0],y=T[1]-p[1],z=T[2]-p[2],e=Math.cbrt(S.vol[i])*.45,dist=Math.max(0,Math.hypot(x,y,z)-e);if(dist<R)hit.push([dist,i,x,y,z]);}
-      else if(r.kind==='prop'){const w=this.toWorld(s,...r.prop.p),x=w[0]-p[0],y=w[1]-p[1],z=w[2]-p[2],l=Math.hypot(x,y,z)||1;if(l<R*1.7){const f=(1-l/(R*1.7));if(f>.45&&this.rnd()<f+.2)this.breakProp(s,[x/l*8*f,4*f,z/l*8*f]);else r.kick=this.n,r.rb.setLinvel({x:x/l*sp*f*.7,y:y/l*sp*f*.4+3*f,z:z/l*sp*f*.7},true);}}
+      else if(r.kind==='prop'){const w=this.toWorld(s,...r.prop.p),x=w[0]-p[0],y=w[1]-p[1],z=w[2]-p[2],l=Math.hypot(x,y,z)||1;if(l<R*1.7){const f=(1-l/(R*1.7));if(f>.45&&this.rnd()<f+.2)this.breakProp(s,[x/l*8*f,4*f,z/l*8*f]);else this.thaw(s),r.kick=this.n,r.rb.setLinvel({x:x/l*sp*f*.7,y:y/l*sp*f*.4+3*f,z:z/l*sp*f*.7},true);}}
     }
     hit.sort((a,b)=>a[0]-b[0]);let budget=more>40?6:more>12?13:26;const crowd=this.awake>this.q.awake*1.4;
     const push=(i,x,y,z,f)=>{const l=Math.hypot(x,y,z)||1,j=()=>this.rand(.6,1.2);let v=[x/l*sp*f*j(),y/l*sp*f*j()+sp*f*.12,z/l*sp*f*j()];if(dir)v=v.map((q,a)=>q*.35+dir[a]*sp*f*j());this.impulses.push({i,v});};
@@ -348,15 +366,15 @@ export class Sim{
     this.world.step(this.eq);const t1=now();
     this.contacts();this.solveStatic();this.solveDynamic();
     this.islands();this.pushAll();this.newLinks();S.recycle();const t2=now();
-    this.sync();this.ballGlass();
+    this.sync();this.settle();this.ballGlass();
     this.stepMs+=(now()-t0-this.stepMs)*.1;this.prof=[t1-t0,t2-t1,now()-t2];
     if(this.n%6===0)this.judge();
     if(this.verts!==this.vertsAt||this.chunkDirty||this.n%4===0){this.vertsAt=this.verts;this.chOut=this.chunkState();this.chunkDirty=false;}
-    const g=this.gear,calm=!this.awake&&!this.later.length&&!this.plan.q.length&&!g.q&&!(g.tail>0)&&!g.w&&!this.water.on&&!(this.wreck&&this.wreck.held)&&!this.extHot;
-    this.rested=calm&&(!this.touched||!this.over)?this.rested+1:0;if(this.rested>=(this.touched?90:4))this.still=true;
+    const g=this.gear,calm=!this.awake&&!this.later.length&&!this.plan.q.length&&!g.q&&!(g.tail>0)&&!g.w&&!this.water.on&&!(this.wreck&&this.wreck.held)&&(!this.extHot||this.sn.length<2);
+    this.rested=calm&&(!this.touched||!this.over||this.sn.length<2)?this.rested+1:0;if(this.rested>=(this.touched?90:4))this.still=true;
     if(this.n%120===0){let h=this.n|0;for(let i=1;i<this.slotHi;i++){const r=this.slots[i];if(r)h=Math.imul(h^((r.t[0]*1e4)|0),16777619)^((r.t[1]*1e4)|0)^Math.imul((r.t[2]*1e4)|0,31);}h=Math.imul(h^this.S.n,16777619)^((this.standing*1e6)|0);this.hash=h|0;}
   }
-  pushAll(){for(const{i,v}of this.impulses){if(!this.S.alive[i])continue;const s=this.S.isl[i];if(!s)continue;const r=this.slots[s];if(!r||!r.rb)continue;r.kick=this.n;
+  pushAll(){for(const{i,v}of this.impulses){if(!this.S.alive[i])continue;const s=this.S.isl[i];if(!s)continue;const r=this.slots[s];if(!r||!r.rb)continue;this.thaw(s);r.kick=this.n;
       if(r.nodes.length===1){r.v=[r.v[0]+v[0],r.v[1]+v[1],r.v[2]+v[2]];r.w=[this.rand(-6,6),this.rand(-6,6),this.rand(-6,6)];r.rb.setLinvel({x:r.v[0],y:r.v[1],z:r.v[2]},true);r.rb.setAngvel({x:r.w[0],y:r.w[1],z:r.w[2]},true);}
       else{const m=this.S.m[i]*.5;this.nodePos(i,T);r.rb.applyImpulseAtPoint({x:v[0]*m,y:v[1]*m,z:v[2]*m},{x:T[0],y:T[1],z:T[2]},true);}}
     this.impulses.length=0;}
@@ -374,8 +392,9 @@ export class Sim{
       const dv=Math.hypot(ra.v[0]-rb.v[0],ra.v[1]-rb.v[1],ra.v[2]-rb.v[2]),spin=Math.hypot(...ra.w)+Math.hypot(...rb.w),imp=dv+spin*.6;
       for(const[N,s,r,os,o,ON]of[[A,sa,ra,sb,rb,B],[B,sb,rb,sa,ra,A]]){
         if(N===undefined)continue;
-        if(N<0){if(r.kind==='prop'&&F>r.cap&&imp>1.5)this.at(0,()=>this.breakProp(s));else if(r.kind==='ball')acc(rest,s,F,0);continue;}
+        if(N<0){if(r.frozen&&imp>2.6)this.thaw(s);if(r.kind==='prop'&&F>r.cap&&imp>1.5)this.at(0,()=>this.breakProp(s));else if(r.kind==='ball')acc(rest,s,F,0);continue;}
         if(!N||!S.alive[N])continue;
+        if(r.frozen){if(imp>2.6&&(o.kind==='ball'||F0>(r.mass||0)*40)||!o.frozen&&s&&!S.adj[N].length&&F0>S.vol[N]*6e6+4e4)this.thaw(s);else continue;}
         // external load on the structural model (rest frame), pushed away from the other body
         this.nodePos(N,T);const c=T.slice();let ox=0,oy=1,oz=0;if(ON>0){this.nodePos(ON,T2);ox=T2[0]-c[0];oy=T2[1]-c[1];oz=T2[2]-c[2];}else if(o.kind==='ball'){ox=o.t[0]-c[0];oy=o.t[1]-c[1];oz=o.t[2]-c[2];}else if(o.kind==='prop'){oy=1;}else oy=-1;
         let cap=0;for(const e of S.adj[N])cap+=S.A[e]*S.fv[e]*(1-.6*S.dmg[e]);
@@ -384,7 +403,7 @@ export class Sim{
         if(imp<(r.touch>45&&(o.touch>45||!os)?3:1.2))continue; // a settled heap leans on itself, it does not keep hitting itself
         cap=cap*.85+S.vol[N]*2.4e5+3.3e4;if(s||o.kind!=='ball')cap*=this.tough;
         const p=c,om=o.mass||o.pmass||0;if(om)F=Math.min(F0,om*(imp+1)*90); // no more force than the striker's momentum can supply
-        if(F>cap*.35){this.ndmg[N]=Math.min(1,this.ndmg[N]+.25*F/cap);this.chunkDirty=true;for(const g of this.paneBy.get(N)||[])if(g.on)this.shatterPane(g,.5);
+        if(F>cap*.35){this.ndmg[N]=Math.min(1,this.ndmg[N]+.07*Math.min(3,F/cap));this.chunkDirty=true;for(const g of this.paneBy.get(N)||[])if(g.on)this.shatterPane(g,.5);
           const fresh=this.dusty[N],quick=this.n-this.lastHit[N]>14;if(imp>2.2&&quick)this.lastHit[N]=this.n,this.emit({e:'impact',p,f:Math.min(1,F/6e6+imp*.012),m:o.kind==='ball'?'ball':'concrete'});if(quick&&imp>2&&fresh>.1){this.dusty[N]=fresh*(o.kind==='ball'?.8:.5);this.emit({e:'dust',p,s:Math.min(1,.12+F/1.2e7)*fresh,v:[r.v[0]*.2,.4,r.v[2]*.2]});}}
         // loose rubble squeezed beyond its crushing strength goes to powder (also keeps huge mass ratios out of the solver)
         if(s&&!S.adj[N].length&&(r.touch<60||imp>3)&&F0>S.vol[N]*5e6+1.5e4&&o.kind!=='ball'){
@@ -469,7 +488,7 @@ export class Sim{
     this.links=out;}
   sync(){
     let aw=0,nb=0,mv=0;const S=this.S;
-    for(let s=1;s<this.slotHi;s++){const r=this.slots[s];if(!r||!r.rb)continue;nb++;if(r.rb.isSleeping()){r.asleep=true;r.v[0]=r.v[1]=r.v[2]=0;r.w[0]=r.w[1]=r.w[2]=0;continue;}r.asleep=false;aw++;
+    for(let s=1;s<this.slotHi;s++){const r=this.slots[s];if(!r||!r.rb)continue;nb++;if(r.frozen)continue;if(r.rb.isSleeping()){r.asleep=true;r.v[0]=r.v[1]=r.v[2]=0;r.w[0]=r.w[1]=r.w[2]=0;continue;}r.asleep=false;aw++;
       const ps=r.sp0??Math.hypot(r.v[0],r.v[1],r.v[2]),vy0=r.vy0??r.v[1],t=r.rb.translation(),q=r.rb.rotation(),v=r.rb.linvel(),w=r.rb.angvel(),c=r.rb.worldCom();r.t=[t.x,t.y,t.z];r.q=[q.x,q.y,q.z,q.w];r.v=[v.x,v.y,v.z];r.w=[w.x,w.y,w.z];r.cw=[c.x,c.y,c.z];
       const e=Math.hypot(v.x,v.y,v.z)+.3*Math.hypot(w.x,w.y,w.z);
       const sp=Math.hypot(v.x,v.y,v.z);const rest=r.touch>45&&r.nodes.length<=20&&r.kind!=='ball',lim=r.kick>this.n-3?46:rest?ps*.985+.2:Math.min(46,ps+3.5);r.age=(r.age||0)+1; // only tools and balls may fling rubble
@@ -477,7 +496,8 @@ export class Sim{
       if(r.kind!=='ball'&&!(r.kick>this.n-3)){const up=rest?Math.max(vy0*.9,.25):Math.max(vy0,.3*ps+.9);if(r.v[1]>up){r.v[1]=up;r.rb.setLinvel({x:r.v[0],y:up,z:r.v[2]},true);}} // concrete does not bounce: squeezed pieces may not jump out of the heap
       if(rest&&!(r.kick>this.n-3)){const wl=Math.hypot(...r.w),wm=(r.w0||0)*.95+.12;if(wl>wm){const k=wm/wl;r.w=[r.w[0]*k,r.w[1]*k,r.w[2]*k];r.rb.setAngvel({x:r.w[0],y:r.w[1],z:r.w[2]},true);}}r.w0=Math.hypot(...r.w);
       r.sp0=Math.hypot(r.v[0],r.v[1],r.v[2]);r.vy0=r.v[1];
-      if(e>.6)mv++;
+      if(r.at&&Math.abs(c.x-r.at[0])+Math.abs(c.y-r.at[1])+Math.abs(c.z-r.at[2])>.09)this.letGo(s,r);
+      if(e>.6)mv++;if(sp>3&&r.nodes.length>6)this.calmT=0;
       if(r.kind!=='ball'){
         if(e<1.8||r.kind==='prop'||c.y<2.2)r.touch=(r.touch||0)+1; // been in contact for a while: rubble grinds to a halt
         const calm=r.touch>45;if(calm&&!r.damped){r.damped=true;r.rb.setLinearDamping(r.nodes.length>20?.6:2);r.rb.setAngularDamping(r.nodes.length>20?1:5);}

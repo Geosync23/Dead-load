@@ -124,7 +124,7 @@ export class Water{
       if(id>0&&!s){if(J<30)continue;const cap=S.vol[id]*2e5+3e4,f=Math.min(1,cap/J)/.14*(this.punch||1);m.ext[id*3]+=l[4]*f;m.ext[id*3+1]+=l[5]*f*.6;m.ext[id*3+2]+=l[6]*f;hot=true;continue;}
       const b=m.slots[s];if(!b?.rb)continue;const M=b.pmass||b.mass||1;let x=l[4],y=l[5],z=l[6];
       if(id<0){const k=Math.min(.35,.05*l[3]),V=b.prop.s[0]*b.prop.s[1]*b.prop.s[2];x=x*.3+(l[0]/l[3]-b.v[0])*M*k;z=z*.3+(l[2]/l[3]-b.v[2])*M*k;y=y*.2+(l[1]/l[3]-b.v[1])*M*k*.4+Math.min(1,l[3]*this.vp/Math.max(.2,V))*Math.min(V*1000*G*DT*.6,M*G*DT*1.25);}
-      const T=Math.hypot(x,y,z),mx=M*(id<0?3:.12*Math.max(1,l[7]-Math.hypot(...b.v)));if(T>mx){const f=mx/T;x*=f;y*=f;z*=f;}if(b.asleep&&Math.hypot(x,y,z)/M<.12)continue;
+      const T=Math.hypot(x,y,z),mx=M*(id<0?3:.12*Math.max(1,l[7]-Math.hypot(...b.v)));if(T>mx){const f=mx/T;x*=f;y*=f;z*=f;}if(b.asleep&&Math.hypot(x,y,z)/M<.12)continue;m.thaw(s);
       const c=id>0?m.nodePos(id,[0,0,0]):b.wc;b.rb.applyImpulseAtPoint({x,y,z},{x:c[0],y:c[1],z:c[2]},true);b.slow=0;b.kick=m.n;}
     if(hot){m.extHot=1;m.solverQuiet=0;}}
   // ------------------------------------------------------------------ standing water
@@ -140,7 +140,7 @@ export class Water{
     for(let c=0;c<N*N;c++){const w=d[c];if(w<.004){spd[c]=0;sf[c]*=.81;continue;}spd[c]=Math.min(8,Math.hypot(fx[c],fz[c])/Math.max(w,.06));sf[c]=Math.min(1,sf[c]*.976+Math.max(0,spd[c]-1.6)*.024);}this.sheetId+=2;}
   /** cars, sofas and crates bob in deep standing water */
   float(){const m=this.m;for(let s=1;s<m.slotHi;s++){const b=m.slots[s];if(b?.kind!=='prop'||!b.rb)continue;const P=b.prop,c=b.asleep&&b.wc?b.wc:m.toWorld(s,...P.p),i=this.cellOf(c[0],c[2]);if(i<0)continue;const w=this.d[i];if(w<.12)continue;const hh=Math.min(...P.s)/2,sub=Math.min(1,(this.eta[i]-(c[1]-hh))/(2*hh));if(sub<=0)continue;const V=P.s[0]*P.s[1]*P.s[2]*.55,M=b.pmass,up=1000*G*V*sub*DT;if(b.asleep&&up<M*G*DT)continue;
-      const x=(this.fx[i]/Math.max(w,.2)-b.v[0])*M*.03,z=(this.fz[i]/Math.max(w,.2)-b.v[2])*M*.03;b.slow=0;b.rb.applyImpulse({x,y:Math.min(up,M*G*DT*1.5)-b.v[1]*M*.06*sub,z},true);}}
+      const x=(this.fx[i]/Math.max(w,.2)-b.v[0])*M*.03,z=(this.fz[i]/Math.max(w,.2)-b.v[2])*M*.03;m.thaw(s);b.slow=0;b.rb.applyImpulse({x,y:Math.min(up,M*G*DT*1.5)-b.v[1]*M*.06*sub,z},true);}}
   // ------------------------------------------------------------------ out
   stat(){if(!this.on)return null;const mv=this.n*(this.vp||0);return{total:this.total,bucket:this.bk?this.bk.left+this.bk.carry:0,moving:mv,pooled:this.pooled||0,drained:this.drained,rate:this.rate};}
   frame(){if(!this.on){if(this.gone){this.gone=false;return{clear:true};}return undefined;}const n=this.n,a=this.sent.slice(0,n*4),b=new Float32Array(n*4);for(let i=0;i<n;i++){b[i*4]=this.p[i*3];b[i*4+1]=this.p[i*3+1];b[i*4+2]=this.p[i*3+2];b[i*4+3]=this.foam[i];}this.sent.set(b);

@@ -9805,6 +9805,7 @@
           const b2 = m2.slots[i2];
           if (!b2?.rb || b2.kind === "ball") continue;
           if (b2.asleep && (q2.amp < 0.25 || m2.awake > m2.q.awake || i2 % 4 !== m2.n % 4)) continue;
+          m2.thaw(i2);
           b2.rb.applyImpulse({ x: vx * 2 * (b2.mass || b2.pmass || 0), y: 0, z: vz * 2 * (b2.mass || b2.pmass || 0) }, true);
           b2.slow = 0;
         }
@@ -9861,6 +9862,7 @@
         const r2 = m2.slots[s2];
         if (!r2?.rb) return;
         const v2 = r2.v[0] * n2[0] + r2.v[1] * n2[1] + r2.v[2] * n2[2], J2 = Math.min(F2 / 60, Math.max(0, 9 - v2) * r2.mass * 0.25);
+        m2.thaw(s2);
         r2.kick = m2.n;
         r2.damped = false;
         r2.touch = 0;
@@ -10650,6 +10652,7 @@
           z2 *= f3;
         }
         if (b2.asleep && Math.hypot(x2, y2, z2) / M3 < 0.12) continue;
+        m2.thaw(s2);
         const c2 = id > 0 ? m2.nodePos(id, [0, 0, 0]) : b2.wc;
         b2.rb.applyImpulseAtPoint({ x: x2, y: y2, z: z2 }, { x: c2[0], y: c2[1], z: c2[2] }, true);
         b2.slow = 0;
@@ -10770,6 +10773,7 @@
         const V2 = P2.s[0] * P2.s[1] * P2.s[2] * 0.55, M3 = b2.pmass, up = 1e3 * G2 * V2 * sub * DT;
         if (b2.asleep && up < M3 * G2 * DT) continue;
         const x2 = (this.fx[i2] / Math.max(w2, 0.2) - b2.v[0]) * M3 * 0.03, z2 = (this.fz[i2] / Math.max(w2, 0.2) - b2.v[2]) * M3 * 0.03;
+        m2.thaw(s2);
         b2.slow = 0;
         b2.rb.applyImpulse({ x: x2, y: Math.min(up, M3 * G2 * DT * 1.5) - b2.v[1] * M3 * 0.06 * sub, z: z2 }, true);
       }
@@ -10935,6 +10939,8 @@
       this.geoOut = new GeoWriter();
       this.awake = 0;
       this.hitN = /* @__PURE__ */ new Map();
+      this.onto = /* @__PURE__ */ new Map();
+      this.calmT = 0;
       this.still = false;
       this.touched = false;
       this.rested = 0;
@@ -10955,6 +10961,11 @@
       return a2 + (b2 - a2) * this.rnd();
     }
     emit(e2) {
+      if (this.calmT > 90 && (e2.e === "dust" || e2.e === "powder") && e2.s) {
+        const k2 = 1 - (this.calmT - 90) / 170;
+        if (k2 <= 0.05) return;
+        e2.s *= k2;
+      }
       if ((e2.e === "dust" || e2.e === "powder") && this.water?.on && e2.p && this.water.wet(e2.p)) {
         if (this.rnd() < 0.75) return;
         e2.s *= 0.35;
@@ -10995,6 +11006,7 @@
       this.byHandle.set(co.handle, i2);
     }
     uncollide(i2, wake = true) {
+      if (this.onto?.size) this.release(i2);
       const c2 = this.col[i2];
       if (c2) {
         this.byHandle.delete(c2.handle);
@@ -11123,6 +11135,7 @@
     dropSlot(s2) {
       const r2 = this.slots[s2];
       if (!r2) return;
+      if (r2.kind === "prop") this.release(-s2);
       if (r2.rb) this.world.removeRigidBody(r2.rb);
       this.slots[s2] = null;
       this.freeSlots.push(s2);
@@ -11237,7 +11250,7 @@
         this.flag[id] = 1;
         S2.isl[id] = slot;
         r2.nodes.push(id);
-        this.ndmg[id] = this.ndmg[i2] * 0.6;
+        this.ndmg[id] = this.ndmg[i2];
         this.dusty[id] = Math.min(0.8, this.dusty[i2] * 0.7 + 0.15);
         this.lastHit[id] = this.lastHit[i2];
         this.scorch[id] = this.scorch[i2];
@@ -11333,6 +11346,8 @@
       this.dirty.clear();
     }
     detach(c2, from) {
+      if (from) this.thaw(from);
+      else if (c2.length > 3) this.calmT = 0;
       const S2 = this.S, r2 = this.slots[from];
       let V2 = 0, m2 = 0, x2 = 0, y2 = 0, z2 = 0;
       for (const i2 of c2) {
@@ -11397,6 +11412,99 @@
       this.chunkDirty = true;
     }
     /** out of slots: turn the smallest resting crumbs to dust */
+    // ---------------------------------------------------------------- rest
+    // One wobbling piece keeps a whole heap awake in a physics engine. So whatever has come to rest on solid ground, or on something
+    // already at rest, is set in place: it costs nothing, makes no dust, and is let go the moment something hits it or its support goes.
+    thaw(s2) {
+      const r2 = this.slots[s2];
+      if (!r2 || !r2.frozen) return;
+      r2.frozen = false;
+      r2.asleep = false;
+      r2.p0 = null;
+      r2.quiet = 0;
+      r2.slow = 0;
+      r2.touch = Math.min(r2.touch || 0, 46);
+      r2.sp0 = 0;
+      r2.vy0 = 0;
+      r2.w0 = 0;
+      r2.at = r2.cw?.slice();
+      r2.rb.setBodyType(KC.RigidBodyType.Dynamic, true);
+    }
+    /** what rested on this piece is free again; it frees the next layer only if it really moves */
+    release(key) {
+      const l2 = this.onto.get(key);
+      if (!l2) return;
+      this.onto.delete(key);
+      for (const [t2, id] of l2) {
+        const r2 = this.slots[t2];
+        if (r2?.frozen && r2.fid === id) this.thaw(t2);
+      }
+    }
+    letGo(s2, r2) {
+      r2.at = null;
+      if (r2.kind === "prop") this.release(-s2);
+      else for (const i2 of r2.nodes) this.release(i2);
+    }
+    tryFreeze(s2, r2) {
+      const S2 = this.S, cols = r2.kind === "prop" ? [r2.rb.collider(0)] : r2.nodes.map((i2) => this.col[i2]), near = [], y2 = r2.cw[1];
+      let held = false;
+      for (const c2 of cols) {
+        if (!c2) continue;
+        this.world.contactPairsWith(c2, (o2) => {
+          const k2 = this.byHandle.get(o2.handle);
+          if (k2 === void 0) {
+            let t3 = false;
+            this.world.contactPair(c2, o2, (m2) => {
+              if (m2.numContacts()) t3 = true;
+            });
+            if (t3) held = true;
+            return;
+          }
+          const t2 = k2 > 0 ? S2.isl[k2] : -k2;
+          if (t2 === s2) return;
+          const O2 = this.slots[t2];
+          if (!O2 || O2.kind === "ball") return;
+          let hit = false;
+          this.world.contactPair(c2, o2, (m2) => {
+            if (m2.numContacts()) hit = true;
+          });
+          if (!hit) return;
+          near.push(k2);
+          if ((!t2 || O2.frozen) && (k2 > 0 ? this.nodePos(k2, T2)[1] : O2.cw?.[1] ?? 0) < y2 + 0.15) held = true;
+        });
+      }
+      if (!held) return false;
+      r2.frozen = true;
+      r2.asleep = true;
+      r2.fid = this.fid = (this.fid || 0) + 1;
+      r2.v[0] = r2.v[1] = r2.v[2] = r2.w[0] = r2.w[1] = r2.w[2] = 0;
+      r2.hot = 0;
+      r2.rb.setBodyType(KC.RigidBodyType.Fixed, false);
+      for (const k2 of near) {
+        let l2 = this.onto.get(k2);
+        if (!l2) this.onto.set(k2, l2 = []);
+        l2.push([s2, r2.fid]);
+      }
+      return true;
+    }
+    settle() {
+      const ct = ++this.calmT;
+      if (this.gear.shaking) return;
+      const loose = 0.05 + Math.min(0.32, Math.max(0, ct - 60) * 11e-4) + Math.min(1, Math.max(0, ct - 900) * 2e-3);
+      for (let s2 = 1 + this.n % 12; s2 < this.slotHi; s2 += 12) {
+        const r2 = this.slots[s2];
+        if (!r2?.rb || r2.asleep || r2.kind === "ball" || !r2.cw || !(r2.touch > 20) || r2.kick > this.n - 12) continue;
+        if (this.gear.w && this.S.isl[this.resolve(this.gear.w.cid)] === s2) continue;
+        const p2 = r2.p0;
+        if (p2) {
+          const d2 = Math.hypot(p2[0] - r2.cw[0], p2[1] - r2.cw[1], p2[2] - r2.cw[2]), a2 = 1 - Math.abs(p2[3] * r2.q[0] + p2[4] * r2.q[1] + p2[5] * r2.q[2] + p2[6] * r2.q[3]);
+          const big = r2.nodes.length > 8, lim = big ? 0.03 + Math.max(0, ct - 600) * 2e-4 : loose;
+          r2.quiet = d2 < lim && a2 < (big ? 2e-5 : lim * 0.06) ? (r2.quiet || 0) + 1 : 0;
+        }
+        r2.p0 = [r2.cw[0], r2.cw[1], r2.cw[2], r2.q[0], r2.q[1], r2.q[2], r2.q[3]];
+        if (r2.quiet >= 2 && (r2.nodes.length <= 8 || ct > 120) && this.tryFreeze(s2, r2)) r2.p0 = null;
+      }
+    }
     evict() {
       let b2 = [], S2 = this.S;
       for (let s2 = 1; s2 < this.slotHi; s2++) {
@@ -11406,6 +11514,7 @@
       b2.sort((x2, y2) => x2[0] - y2[0]);
       for (const [, s2] of b2.slice(0, 24)) {
         const i2 = this.slots[s2].nodes[0];
+        this.release(i2);
         S2.alive[i2] = 0;
         this.byHandle.delete(this.col[i2].handle);
         this.col[i2] = null;
@@ -11479,6 +11588,7 @@
         this.still = false;
         this.rested = 0;
         this.touched = true;
+        this.calmT = 0;
       }
       switch (m2.c) {
         case "hammer":
@@ -11558,6 +11668,7 @@
       this.raypanes(o2, d2, h2.t + 0.05, 0.3 + pw * 0.7);
       if (h2.node <= 0) {
         if (h2.prop) {
+          this.thaw(h2.slot);
           const r3 = this.slots[h2.slot], j2 = 60 + 900 * pw + 6e4 * pw ** 4;
           r3.rb.applyImpulseAtPoint({ x: d2[0] * j2, y: d2[1] * j2 + j2 * 0.3, z: d2[2] * j2 }, { x: h2.p[0], y: h2.p[1], z: h2.p[2] }, true);
           if (pw > 0.45) this.breakProp(h2.slot, d2.map((x2) => x2 * 5));
@@ -11605,6 +11716,7 @@
       }
       const r2 = this.slots[s2];
       if (s2 && r2?.rb) {
+        this.thaw(s2);
         const j2 = 250 * pw + 30;
         r2.rb.applyImpulseAtPoint({ x: d2[0] * j2 * 4, y: d2[1] * j2 * 4, z: d2[2] * j2 * 4 }, { x: h2.p[0], y: h2.p[1], z: h2.p[2] }, true);
       }
@@ -11627,7 +11739,7 @@
           if (l2 < R2 * 1.7) {
             const f3 = 1 - l2 / (R2 * 1.7);
             if (f3 > 0.45 && this.rnd() < f3 + 0.2) this.breakProp(s2, [x2 / l2 * 8 * f3, 4 * f3, z2 / l2 * 8 * f3]);
-            else r2.kick = this.n, r2.rb.setLinvel({ x: x2 / l2 * sp * f3 * 0.7, y: y2 / l2 * sp * f3 * 0.4 + 3 * f3, z: z2 / l2 * sp * f3 * 0.7 }, true);
+            else this.thaw(s2), r2.kick = this.n, r2.rb.setLinvel({ x: x2 / l2 * sp * f3 * 0.7, y: y2 / l2 * sp * f3 * 0.4 + 3 * f3, z: z2 / l2 * sp * f3 * 0.7 }, true);
           }
         }
       }
@@ -11893,6 +12005,7 @@
       S2.recycle();
       const t2 = now();
       this.sync();
+      this.settle();
       this.ballGlass();
       this.stepMs += (now() - t0 - this.stepMs) * 0.1;
       this.prof = [t1 - t0, t2 - t1, now() - t2];
@@ -11902,8 +12015,8 @@
         this.chOut = this.chunkState();
         this.chunkDirty = false;
       }
-      const g2 = this.gear, calm = !this.awake && !this.later.length && !this.plan.q.length && !g2.q && !(g2.tail > 0) && !g2.w && !this.water.on && !(this.wreck && this.wreck.held) && !this.extHot;
-      this.rested = calm && (!this.touched || !this.over) ? this.rested + 1 : 0;
+      const g2 = this.gear, calm = !this.awake && !this.later.length && !this.plan.q.length && !g2.q && !(g2.tail > 0) && !g2.w && !this.water.on && !(this.wreck && this.wreck.held) && (!this.extHot || this.sn.length < 2);
+      this.rested = calm && (!this.touched || !this.over || this.sn.length < 2) ? this.rested + 1 : 0;
       if (this.rested >= (this.touched ? 90 : 4)) this.still = true;
       if (this.n % 120 === 0) {
         let h2 = this.n | 0;
@@ -11922,6 +12035,7 @@
         if (!s2) continue;
         const r2 = this.slots[s2];
         if (!r2 || !r2.rb) continue;
+        this.thaw(s2);
         r2.kick = this.n;
         if (r2.nodes.length === 1) {
           r2.v = [r2.v[0] + v2[0], r2.v[1] + v2[1], r2.v[2] + v2[2]];
@@ -11982,11 +12096,16 @@
         for (const [N3, s2, r2, os, o2, ON] of [[A2, sa, ra, sb, rb, B2], [B2, sb, rb, sa, ra, A2]]) {
           if (N3 === void 0) continue;
           if (N3 < 0) {
+            if (r2.frozen && imp > 2.6) this.thaw(s2);
             if (r2.kind === "prop" && F2 > r2.cap && imp > 1.5) this.at(0, () => this.breakProp(s2));
             else if (r2.kind === "ball") acc(rest, s2, F2, 0);
             continue;
           }
           if (!N3 || !S2.alive[N3]) continue;
+          if (r2.frozen) {
+            if (imp > 2.6 && (o2.kind === "ball" || F0 > (r2.mass || 0) * 40) || !o2.frozen && s2 && !S2.adj[N3].length && F0 > S2.vol[N3] * 6e6 + 4e4) this.thaw(s2);
+            else continue;
+          }
           this.nodePos(N3, T2);
           const c2 = T2.slice();
           let ox = 0, oy = 1, oz = 0;
@@ -12018,7 +12137,7 @@
           const p2 = c2, om = o2.mass || o2.pmass || 0;
           if (om) F2 = Math.min(F0, om * (imp + 1) * 90);
           if (F2 > cap * 0.35) {
-            this.ndmg[N3] = Math.min(1, this.ndmg[N3] + 0.25 * F2 / cap);
+            this.ndmg[N3] = Math.min(1, this.ndmg[N3] + 0.07 * Math.min(3, F2 / cap));
             this.chunkDirty = true;
             for (const g2 of this.paneBy.get(N3) || []) if (g2.on) this.shatterPane(g2, 0.5);
             const fresh = this.dusty[N3], quick = this.n - this.lastHit[N3] > 14;
@@ -12341,6 +12460,7 @@
         const r2 = this.slots[s2];
         if (!r2 || !r2.rb) continue;
         nb++;
+        if (r2.frozen) continue;
         if (r2.rb.isSleeping()) {
           r2.asleep = true;
           r2.v[0] = r2.v[1] = r2.v[2] = 0;
@@ -12382,7 +12502,9 @@
         r2.w0 = Math.hypot(...r2.w);
         r2.sp0 = Math.hypot(r2.v[0], r2.v[1], r2.v[2]);
         r2.vy0 = r2.v[1];
+        if (r2.at && Math.abs(c2.x - r2.at[0]) + Math.abs(c2.y - r2.at[1]) + Math.abs(c2.z - r2.at[2]) > 0.09) this.letGo(s2, r2);
         if (e2 > 0.6) mv++;
+        if (sp > 3 && r2.nodes.length > 6) this.calmT = 0;
         if (r2.kind !== "ball") {
           if (e2 < 1.8 || r2.kind === "prop" || c2.y < 2.2) r2.touch = (r2.touch || 0) + 1;
           const calm = r2.touch > 45;
@@ -12671,7 +12793,7 @@
 
   // src/sim/tape.js
   var TAPE_VERSION = 1;
-  var SIM_BUILD = 4;
+  var SIM_BUILD = 5;
   var SKIP = /* @__PURE__ */ new Set(["c4preview", "pick", "tips", "time", "view", "note"]);
   var r4 = (v2) => typeof v2 === "number" ? Math.round(v2 * 1e4) / 1e4 : Array.isArray(v2) ? v2.map(r4) : v2 && typeof v2 === "object" ? Object.fromEntries(Object.entries(v2).map(([k2, x2]) => [k2, r4(x2)])) : v2;
   var Recorder = class {
@@ -12742,7 +12864,7 @@
     constructor(post) {
       this.post = post;
       this.sim = null;
-      this.scale = 0.6;
+      this.scale = 1;
       this.acc = 0;
       this.last = 0;
       this.q = [];

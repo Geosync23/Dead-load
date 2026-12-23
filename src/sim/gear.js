@@ -19,7 +19,7 @@ export class Gear{
     if(this.q){const q=this.q;q.on=Math.min(1,(q.on||0)+dt*1.5);this.ph+=dt*q.f*6.283;const n=this.nat(),r=q.f/n;q.res=1/Math.sqrt((1-r*r)**2+(.24*r)**2)/4.2;
       const s=Math.sin(this.ph)*q.on,A=q.amp*6.5;this.ax=Math.cos(q.dir)*A*s;this.az=Math.sin(q.dir)*A*s;const k=Math.min(.16,A/(q.f*6.283)**2);this.off=[-Math.cos(q.dir)*k*s,-Math.sin(q.dir)*k*s];
       // loose things feel the ground through friction
-      const vx=this.ax*dt*.8,vz=this.az*dt*.8;if(m.n%2===0)for(let i=1;i<m.slotHi;i++){const b=m.slots[i];if(!b?.rb||b.kind==='ball')continue;if(b.asleep&&(q.amp<.25||m.awake>m.q.awake||i%4!==m.n%4))continue;b.rb.applyImpulse({x:vx*2*(b.mass||b.pmass||0),y:0,z:vz*2*(b.mass||b.pmass||0)},true);b.slow=0;}
+      const vx=this.ax*dt*.8,vz=this.az*dt*.8;if(m.n%2===0)for(let i=1;i<m.slotHi;i++){const b=m.slots[i];if(!b?.rb||b.kind==='ball')continue;if(b.asleep&&(q.amp<.25||m.awake>m.q.awake||i%4!==m.n%4))continue;m.thaw(i);b.rb.applyImpulse({x:vx*2*(b.mass||b.pmass||0),y:0,z:vz*2*(b.mass||b.pmass||0)},true);b.slow=0;}
     }else this.off=null;
     this.pull();}
   /** inertia of the shaken building, larger towards the top and near resonance */
@@ -28,7 +28,7 @@ export class Gear{
     w.b=w.to;const d=w.to.map((v,k)=>v-a[k]),l=Math.hypot(...d);if(l<.8){w.t*=.8;return;}const n=d.map(v=>v/l);w.t=Math.min(1,w.t+.009);const F=(8e4+w.pw*w.pw*7e6)*w.t,s=m.S.isl[i];
     if(!s){ // share the pull with the member it is hooked to
       const S=m.S,list=[i];for(const e of S.adj[i]){const j=S.ba[e]===i?S.bb[e]:S.ba[e];if(j&&m.eid[j]===m.eid[i])list.push(j);}const f=F/list.length*(1/60)/.14;for(const j of list){m.ext[j*3]+=n[0]*f;m.ext[j*3+1]+=n[1]*f;m.ext[j*3+2]+=n[2]*f;}m.extHot=1;}
-    else{const r=m.slots[s];if(!r?.rb)return;const v=r.v[0]*n[0]+r.v[1]*n[1]+r.v[2]*n[2],J=Math.min(F/60,Math.max(0,(9-v))*r.mass*.25);r.kick=m.n;r.damped=false;r.touch=0;r.rb.applyImpulseAtPoint({x:n[0]*J,y:n[1]*J+r.mass*.03,z:n[2]*J},{x:a[0],y:a[1],z:a[2]},true);
+    else{const r=m.slots[s];if(!r?.rb)return;const v=r.v[0]*n[0]+r.v[1]*n[1]+r.v[2]*n[2],J=Math.min(F/60,Math.max(0,(9-v))*r.mass*.25);m.thaw(s);r.kick=m.n;r.damped=false;r.touch=0;r.rb.applyImpulseAtPoint({x:n[0]*J,y:n[1]*J+r.mass*.03,z:n[2]*J},{x:a[0],y:a[1],z:a[2]},true);
       if(m.S.adj[i].length){const kk=1/60/.05*Math.min(1,2e6/F);m.ext[i*3]+=n[0]*F*kk*.3;m.ext[i*3+1]+=n[1]*F*kk*.3;m.ext[i*3+2]+=n[2]*F*kk*.3;r.hot=.2;}}
   }
   lance(c){const m=this.m,S=m.S,h=m.cast(c.o,norm(c.d));if(!h)return;m.raypanes(c.o,norm(c.d),h.t+.05,.3);m.emit({e:'lance',p:h.p,n:h.n});if(h.prop){if(m.rnd()<.08)m.breakProp(h.slot);return;}if(h.node<=0)return;

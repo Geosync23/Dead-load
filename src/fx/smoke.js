@@ -38,7 +38,7 @@ export class Smoke {
           vec4 mv = viewMatrix * vec4(iPos.xyz, 1.);
           mv.xy += q * iPos.w; mv.z += iPos.w * .35;
           gl_Position = projectionMatrix * mv;
-          float id = mod(iA.y, 8.); vec2 cell = vec2(mod(id, 2.), floor(id * .5));
+          float id = floor(mod(iA.y, 8.)); vec2 cell = vec2(mod(id, 2.), floor(id * .5));
           vUv = (position.xy * .5 + .5 + cell) * .5;
           vRot = vec2(c, s); vA = iA; vC = iC;
           vSun = normalize((viewMatrix * vec4(sunDir, 0.)).xyz);
@@ -88,7 +88,7 @@ export class Smoke {
     p[o] = x; p[o + 1] = y; p[o + 2] = z; p[o + 3] = vx; p[o + 4] = vy; p[o + 5] = vz;
     p[o + 6] = size; p[o + 7] = grow; p[o + 8] = Math.random() * 6.283; p[o + 9] = (Math.random() - .5) * .5;
     p[o + 10] = 0; p[o + 11] = life; p[o + 12] = drag; p[o + 13] = buoy; p[o + 14] = alpha; p[o + 15] = heat;
-    p[o + 16] = col[0]; p[o + 17] = col[1]; p[o + 18] = col[2]; p[o + 19] = ((Math.random() * 4) | 0) + (card ? 8 : 0); p[o + 20] = ground; p[o + 21] = fade; // cell 8+: always a card
+    p[o + 16] = col[0]; p[o + 17] = col[1]; p[o + 18] = col[2]; p[o + 19] = ((Math.random() * 4) | 0) + (card ? 8 : 0) + Math.random() * .96; p[o + 20] = ground; p[o + 21] = fade; // cell 8+: always a card
   }
 
   /** how opaque the air already is around a point: about 1 when a new puff would hardly show */

@@ -5,7 +5,7 @@ import {Sim,ready} from './sim.js';
 import {Recorder,checkTape,QUIET,SIM_BUILD} from './tape.js';
 const KEEP=new Set(['glass','c4','c4off','c4g','ball','ballGone','rebar','rebarSnap','cut','propBreak','winchOn','down']); // what the picture still needs after rushing past it
 export class Loop{
-  constructor(post){this.post=post;this.sim=null;this.scale=.6;this.acc=0;this.last=0;this.q=[];this.err=0;this.mode='live';this.ff=0;}
+  constructor(post){this.post=post;this.sim=null;this.scale=1;this.acc=0;this.last=0;this.q=[];this.err=0;this.mode='live';this.ff=0;}
   build(m){
     const s=new Sim(m.building,m.seed||1,m.quality||'high');for(let i=0;i<4;i++)s.step();s.events.length=0;
     const b=s.built();b.props=s.B.props;b.token=m.token;b.replay=!!m.tape;this.post(b,[b.geo.pos.buffer,b.geo.nrm.buffer,b.geo.mat.buffer,b.geo.cid.buffer,b.geo.idx.buffer]);const f=s.frame();f.token=m.token;this.sim=s;this.token=m.token;this.send(f);this.err=0;this.last=performance.now();this.acc=0;

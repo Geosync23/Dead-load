@@ -121,7 +121,7 @@ export class Water{
     for(const s of x2)m.emit({e:'splash',p:[s[0],s[1],s[2]],v:[s[3],s[4],s[5]],s:s[6]});return sp*this.vp/9000;}
   /** hand the momentum the water lost to whatever stopped it */
   push(){const m=this.m,S=m.S;let hot=false;for(const[id,l]of this.load){const s=id>0?S.isl[id]:-id,J=Math.hypot(l[4],l[5],l[6]);
-      if(id>0&&!s){if(J<30)continue;const cap=S.vol[id]*2e5+3e4,f=Math.min(1,cap/J)/.14*(this.punch||1);m.ext[id*3]+=l[4]*f;m.ext[id*3+1]+=l[5]*f*.6;m.ext[id*3+2]+=l[6]*f;hot=true;continue;}
+      if(id>0&&!s){if(J<30)continue;if(m.asleepHood(id)){if(J<6000)continue;m.rouse(id);}const cap=S.vol[id]*2e5+3e4,f=Math.min(1,cap/J)/.14*(this.punch||1);m.ext[id*3]+=l[4]*f;m.ext[id*3+1]+=l[5]*f*.6;m.ext[id*3+2]+=l[6]*f;hot=true;continue;}
       const b=m.slots[s];if(!b?.rb)continue;const M=b.pmass||b.mass||1;let x=l[4],y=l[5],z=l[6];
       if(id<0){const k=Math.min(.35,.05*l[3]),V=b.prop.s[0]*b.prop.s[1]*b.prop.s[2];x=x*.3+(l[0]/l[3]-b.v[0])*M*k;z=z*.3+(l[2]/l[3]-b.v[2])*M*k;y=y*.2+(l[1]/l[3]-b.v[1])*M*k*.4+Math.min(1,l[3]*this.vp/Math.max(.2,V))*Math.min(V*1000*G*DT*.6,M*G*DT*1.25);}
       const T=Math.hypot(x,y,z),mx=M*(id<0?3:.12*Math.max(1,l[7]-Math.hypot(...b.v)));if(T>mx){const f=mx/T;x*=f;y*=f;z*=f;}if(b.asleep&&Math.hypot(x,y,z)/M<.12)continue;m.thaw(s);

@@ -1,5 +1,5 @@
-// Small elevation drawings for the building switcher. All share one scale (px per metre) and one
-// ground line, so the row of cards reads as a street and the heights compare honestly.
+// Small elevation drawings for the building switcher, all on one ground line so the row of cards reads as a street.
+// The caller picks k (px per metre); the switcher enlarges the low ones a little, or they would vanish beside the towers.
 const INK = '#16181a', GLASS = '#4f7f86', LIT = '#f3cf86';
 const r = (x, y, w, h, f, o = '') => `<rect x="${x.toFixed(2)}" y="${y.toFixed(2)}" width="${w.toFixed(2)}" height="${h.toFixed(2)}" fill="${f}" ${o}/>`;
 
@@ -7,9 +7,11 @@ const FACES = { // half-width metres, facade, accent
   corner: [5, '#b5684a', '#2f5d62'], court: [11, '#e0d2b8', '#d9784a'], stilts: [7, '#d3d8d2', '#3d7a78'],
   exchange: [8, '#c6c1b5', '#2c4a5e'], needle: [4.6, '#dac5ac', '#a8432f'], stack: [6, '#c7b9a6', '#c4452c'],
   twins: [12, '#d9cfbd', '#2f6f73'], garage: [13, '#bdb8ac', '#e0a526'], cooling: [12, '#cfc8ba', '#c4452c'], gate: [14, '#dcd6c8', '#d9a520'], viaduct: [16, '#b9b2a4', '#3d7a78'],
+  spire: [6, '#d8dad6', '#2c5f73'], loop: [12, '#d3cfc6', '#c4452c'], logs: [13, '#e4ddcf', '#b8752f'], crooked: [6, '#c98f62', '#33564f'], topheavy: [11, '#cfd3cf', '#d9a520'],
 };
 /** returns svg markup for building b; W,H box in px, k = px per metre */
 export function elevation(b, W, H, k) {
+  k = Math.min(k, (W - 6) / 2 / (FACES[b.id] || [6.5])[0]); // the widest just fit the card
   const [hw, wall, acc] = FACES[b.id] || [6.5, '#d5cdbd', '#3d7a78'], g = H - 9, h = b.height * k, w = hw * 2 * k, x0 = W / 2 - w / 2, top = g - h, n = Math.max(1, b.floors); let s = '';
   const lit = (i, j) => ((i * 7 + j * 13 + b.id.length) % 5 === 0 ? LIT : GLASS);
   const shade = (x, y, ww, hh) => r(x + ww * .74, y, ww * .26, hh, '#16181a', 'opacity=".13"');
@@ -32,6 +34,20 @@ export function elevation(b, W, H, k) {
   } else if (b.id === 'viaduct') { // road deck on hammerhead piers
     const dh = Math.max(3, 1.6 * k), dy = top + 1.1 * k; s += r(x0 - 4, dy, w + 8, dh, wall) + r(x0 - 4, dy - 1.1 * k, w + 8, 1.2, acc) + r(x0 + w * .3, dy - 1.5 * k, 4.4 * k, 1.5 * k, '#b5432c') + r(x0 + w * .68, dy - 1.4 * k, 4 * k, 1.4 * k, '#3d7a8a');
     for (let i = 0; i < 4; i++) { const x = x0 + w * (.1 + i * .267); s += `<path d="M${x - 1.9 * k} ${dy + dh}h${3.8 * k}l${-1.1 * k} ${2 * k}V${g}h${-1.6 * k}V${dy + dh + 2 * k}z" fill="#9d978a"/>`; }
+  } else if (b.id === 'spire') { // three setbacks and a mast
+    const c = W / 2, hh = h * .93, t = g - hh; for (const [f, a, z] of [[1, 0, .46], [.78, .46, .8], [.54, .8, 1]]) { const ww = w * f, y = g - hh * z, H2 = hh * (z - a), m = Math.max(2, Math.round(n * (z - a))); s += r(c - ww / 2, y, ww, H2, wall) + grid(c - ww / 2, y + 1, ww, H2 - 1, Math.round(5 * f), m, .56, .6) + r(c - ww * .07, y, ww * .14, H2, acc) + shade(c - ww / 2, y, ww, H2) + r(c - ww / 2 - 1, y - 1.5, ww + 2, 2, INK); }
+    s += r(c - .8, top, 1.6, t - top, INK) + r(c - 2.2, t - (t - top) * .4, 4.4, 1.4, acc);
+  } else if (b.id === 'loop') { // two leaning towers closed into a ring at foot and top
+    const t = w * .27, bh = h * .2, lean = w * .1, L = `M${x0} ${g}L${x0 + lean} ${top}H${x0 + w - lean * .2}L${x0 + w} ${g}z`, hole = `M${x0 + t} ${g - bh * .75}L${x0 + t + lean * .7} ${top + bh * 1.1}H${x0 + w - t}L${x0 + w - t + lean * .1} ${g - bh * .75}z`;
+    s += `<path fill-rule="evenodd" d="${L}${hole}" fill="${wall}"/>`; for (let j = 0; j < n; j++) { const v = (j + .5) / n, y = top + v * h - h / n * .27, a = x0 + lean * (1 - v), e = x0 + w - lean * .2 * (1 - v), q = h / n * .5, solid = y < top + bh * .95 || y > g - bh * .8; for (const [p, ww] of solid ? [[a + 2, e - a - 4]] : [[a + 2, t - 5], [e - t + 3, t - 5]]) s += r(p, y, ww, q, lit(j, p | 0)); }
+    s += `<path d="M${x0 + t} ${g - bh * .75}L${x0 + t + lean * .7} ${top + bh * 1.1}H${x0 + w - t}" fill="none" stroke="${acc}" stroke-width="1.8"/><path d="M${x0 + lean} ${top}H${x0 + w - lean * .2}" stroke="${INK}" stroke-width="2"/>`;
+  } else if (b.id === 'logs') { // long bars laid crosswise: sides and ends in turn
+    const m = Math.max(3, Math.round(n / 2)), bh = h / m; for (let j = 0; j < m; j++) { const y = g - (j + 1) * bh; if (j % 2) for (const q of [.1, .64]) s += r(x0 + w * q, y, w * .26, bh - .8, acc) + grid(x0 + w * q, y, w * .26, bh - 1, 2, 2, .62, .6); else { const o = (j % 4 ? 1 : -1) * w * .03; s += r(x0 + o, y, w, bh - .8, wall) + grid(x0 + o, y, w, bh - 1, 11, 2, .7, .55) + shade(x0 + o, y, w, bh - .8); } s += r(x0, y + bh - 1, w, 1, INK, 'opacity=".45"'); }
+  } else if (b.id === 'crooked') { // leaning, and it knows it
+    const mw = w * .8, a = 6; s += `<g transform="rotate(${a} ${W / 2 + mw / 2} ${g})">` + r(W / 2 - mw / 2, top + h * .02, mw, h * .98, wall) + grid(W / 2 - mw / 2, top + h * .03, mw, h * .95, 4, n, .42, .5) + shade(W / 2 - mw / 2, top + h * .02, mw, h * .98) + r(W / 2 - mw / 2 - 2, top + h * .02 - 2, mw + 4, 2.6, INK) + r(W / 2 - mw * .1, top - h * .03, mw * .3, h * .05, acc) + '</g>' + r(0, g, W, 9, '#f4f1ea');
+    s += `<path d="M${W / 2 + mw * .5 + h * .16} ${g}L${W / 2 + mw * .5 + h * .045} ${g - h * .42}" stroke="${acc}" stroke-width="2.4"/>`;
+  } else if (b.id === 'topheavy') { // a pyramid standing on its point, more or less
+    const m = Math.max(3, Math.min(6, Math.round(n / 2))), bh = h / m; for (let j = 0; j < m; j++) { const f = .3 + .7 * (j / (m - 1)), ww = w * f, x = W / 2 - ww / 2, y = g - (j + 1) * bh; s += r(x, y, ww, bh, wall) + grid(x, y, ww, bh, Math.max(3, Math.round(10 * f)), Math.max(1, Math.round(n / m)), .7, .52) + shade(x, y, ww, bh) + r(x, y + bh - 1.4, ww, 1.4, acc); }
   } else if (b.id === 'stilts') {
     const leg = h * .2, bh = h - leg; for (let i = 0; i < 4; i++) s += r(x0 + w * (.09 + i * .255), g - leg, .85 * k, leg, '#8f8c84');
     s += r(x0, top, w, bh, wall) + grid(x0, top + 1, w, bh - 1, 5, 5) + shade(x0, top, w, bh); for (let j = 1; j < 5; j++) s += r(x0, top + bh * j / 5 - .5, w, 1, INK, 'opacity=".25"'); s += r(x0 - 1.500, top + bh - 2, w + 3, 2.500, acc);
@@ -45,6 +61,6 @@ export function elevation(b, W, H, k) {
     else for (let j = 1; j < n; j++) s += r(x0, top + h * j / n - .5, w, 1.200, acc);
     s += shade(x0, top, w, h);
   }
-  if (!['stack', 'twins', 'cooling', 'viaduct'].includes(b.id)) s += r(x0 - 1, top - 1.500, w + 2, 2, INK);
+  if (!['stack', 'twins', 'cooling', 'viaduct', 'spire', 'loop', 'crooked'].includes(b.id)) s += r(x0 - 1, top - 1.500, w + 2, 2, INK);
   return `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">${s}${r(0, g, W, 1.500, INK)}<g stroke="${INK}" stroke-width="1" opacity=".45">${Array.from({ length: Math.ceil(W / 7) }, (_, i) => `<path d="M${i * 7 + 5} ${g + 2}l-4 5"/>`).join('')}</g></svg>`;
 }

@@ -4,11 +4,12 @@ import './detmath.js';
 import RAPIER from '../../vendor/rapier.js';
 import {MAX_CHUNKS,MAX_SLOTS,MAX_VERTS,MAT} from './const.js';
 import {buildBuilding,BASE} from './buildings.js';
-import {clip,voronoi,contact,massProps,GeoWriter,rng,basis} from './geom.js';
+import {clip,voronoi,contact,massProps,GeoWriter,rng,basis,box} from './geom.js';
 import {Struct,D} from './struct.js';
 import {Planner} from './c4.js';
 import {Gear} from './gear.js';
 import {Water} from './water.js';
+import {THINGS,TOUGH} from './neighbours.js';
 
 const DT=1/60,G=9.81;
 const Q={low:{awake:200,solve:7,dyn:4,shat:3},med:{awake:320,solve:9,dyn:5,shat:4},high:{awake:470,solve:11,dyn:6,shat:5}};
@@ -24,9 +25,9 @@ const T=[0,0,0],T2=[0,0,0];
 export const ready=()=>RAPIER.init();
 
 export class Sim{
-  constructor(id,seed=1,quality='high'){
+  constructor(id,seed=1,quality='high',hood=true){
     this.q=Q[quality]||Q.high;this.rnd=rng(seed*31+7);
-    const B=this.B=buildBuilding(id,seed,quality);this.info=B.info;this.events=[];this.later=[];this.time=0;this.n=0;
+    const B=this.B=buildBuilding(id,seed,quality,hood);this.hood=(B.hood?.structures||[]).map((h,k)=>({...h,k,on:false,sized:false,mass:0,left:1}));this.hoodThings=0;this.info=B.info;this.events=[];this.later=[];this.time=0;this.n=0;
     const w=this.world=new RAPIER.World({x:0,y:-G,z:0});w.timestep=DT;w.numSolverIterations=4;w.numInternalPgsIterations=2;w.integrationParameters.contact_natural_frequency=30;w.integrationParameters.normalizedAllowedLinearError=.008;if(globalThis.TW)globalThis.TW(w);this.eq=new RAPIER.EventQueue(true);
     this.byHandle=new Map();this.fixedBody=w.createRigidBody(RAPIER.RigidBodyDesc.fixed());
     const gd=RAPIER.ColliderDesc.cuboid(300,2,300).setTranslation(0,-2,0).setFriction(.9).setCollisionGroups(GROUPS.stat);this.ground=w.createCollider(gd,this.fixedBody);
@@ -39,12 +40,13 @@ export class Sim{
     this.verts=B.geo.cid.length;this.els=B.sim.elements;
     B.sim.chunks.forEach((c,i)=>{const m=c.V*(i?this.els[c.eid].rho:2400);S.node(i,c.c,m,c.V,i===0);this.poly[i]=c.poly;this.eid[i]=c.eid;this.flag[i]=1;this.slots[0].nodes.push(i);this.collider(i,this.fixedBody,true);});
     this.initialBonds(B.sim.chunks);
+    if(this.hood.length){const g=box(-160,-1,-160,160,.13,160,{all:5});for(const h of this.hood)for(let i=h.first;i<=h.last;i++){h.mass+=S.m[i];if(B.sim.chunks[i].lo[1]<.2){const ct=contact(g,this.poly[i]);if(ct)this.makeBond(0,i,ct);}}}
     this.calibrate();
-    this.mass0=0;for(let i=1;i<S.n;i++)this.mass0+=S.m[i];
+    this.mass0=0;for(let i=1;i<S.n;i++)if(!this.nbOf(i))this.mass0+=S.m[i];
     // panes
     this.panes=B.panes.map(p=>({...p,on:true,m:[0,1,2].map(k=>(p.c[k]+p.c[3+k]+p.c[6+k]+p.c[9+k])/4)}));this.paneBy=new Map();for(const p of this.panes){if(!this.paneBy.has(p.cid))this.paneBy.set(p.cid,[]);this.paneBy.get(p.cid).push(p);}
     // props
-    w.step(this.eq);this.eq.clear();B.props=B.props.filter(p=>this.placeProp(p));
+    w.step(this.eq);this.eq.clear();B.props=B.props.filter(p=>this.placeProp(p));if(B.hood)for(const t of THINGS){const s=this.addThing(t);if(s>0)B.hood.things.push({id:t.id,slot:s});}
     this.links=[];this.latent=[];this.linkId=1;this.c4=[];this.c4Id=1;this.balls=[];this.ballId=1;this.wreck=null;this.boomQ=[];
     this.dirty=new Set();this.impulses=[];this.standing=1;this.wasDown=false;this.strain=.4;this.topY=B.info.height;this.stepMs=0;this.chunkDirty=true;this.geoOut=new GeoWriter();this.awake=0;this.hitN=new Map();
     this.onto=new Map();this.calmT=0;this.still=false;this.touched=false;this.rested=0;this.chOut=null;this.hash=0;this.solverQuiet=0;this.births=[];this.plan=new Planner(this);this.gear=new Gear(this);this.qname=quality;this.water=new Water(this);
@@ -87,7 +89,7 @@ export class Sim{
   /** The "engineer": solve the untouched building, then size every member so nothing starts above ~45% utilisation. */
   calibrate(){
     const S=this.S;this.lists();this.gravity();S.solve(this.sn,this.sn.length,this.sb,this.sb.length,900,true);
-    const worst=new Map(),target=({corner:.53,court:.47,stilts:.37,exchange:.385,needle:.44,stack:.43,twins:.42,gate:.4,garage:.44,cooling:.4,viaduct:.42}[this.info.id]||.43)*.94; // sized with a healthy reserve
+    const worst=new Map(),target=({corner:.53,court:.47,stilts:.37,exchange:.385,needle:.44,stack:.43,twins:.42,gate:.4,garage:.44,cooling:.4,viaduct:.42,spire:.44,loop:.42,logs:.42,crooked:.60,topheavy:.46}[this.info.id]||.43)*.94; // sized with a healthy reserve
     for(const i of this.sb){const u=S.utilOf(i),e=Math.max(this.eid[S.ba[i]],this.eid[S.bb[i]]);const k=(this.els[e]?.type||'')+(this.els[e]?.floor??0);worst.set(e,Math.max(worst.get(e)||0,u));worst.set(k,Math.max(worst.get(k)||0,u*.8));}
     for(const i of this.sb){const e=Math.max(this.eid[S.ba[i]],this.eid[S.bb[i]]),k=(this.els[e]?.type||'')+(this.els[e]?.floor??0);
       const s=Math.max(1,Math.max(S.utilOf(i),.75*worst.get(e),this.els[e]?.type==='slab'?.5*worst.get(k):.8*worst.get(k))/target);S.ft[i]*=s;S.fc[i]*=s;S.fv[i]*=s;this.scale[i]=s;}
@@ -96,10 +98,25 @@ export class Sim{
     this.nodeUtil(true);
   }
   lists(){ // node/bond lists of the standing structure
-    const S=this.S,n=this.slots[0].nodes;this.sn=n.slice();const b=[];for(const i of n)for(const e of S.adj[i])if(S.ba[e]===i)b.push(e);this.sb=Int32Array.from(b);this.sn=Int32Array.from(this.sn);
+    const S=this.S,n=this.hood.some(h=>!h.on)?this.slots[0].nodes.filter(i=>!this.asleepHood(i)):this.slots[0].nodes;this.sn=n.slice();const b=[];for(const i of n)for(const e of S.adj[i])if(S.ba[e]===i&&(i||!this.asleepHood(S.bb[e])))b.push(e);this.sb=Int32Array.from(b);this.sn=Int32Array.from(this.sn);
   }
   gravity(){const S=this.S;for(const i of this.sn){const o=i*6,k=i*3;S.f[o]=this.ext[k];S.f[o+1]=this.ext[k+1]-G*S.m[i];S.f[o+2]=this.ext[k+2];S.f[o+3]=S.f[o+4]=S.f[o+5]=0;}}
   /** keep furniture out of columns and walls: nudge, else drop it */
+  nbOf(i){const e=this.eid[i];return e<0?0:this.els[e].nb||0;}
+  asleepHood(i){const k=this.nbOf(i);return k>0&&!this.hood[k-1].on;}
+  /** something is happening to a neighbour: size its members once, then let it take part */
+  rouse(i){const k=this.nbOf(i);if(!k)return;const h=this.hood[k-1];h.t=this.n;if(h.on)return;h.on=true;const S=this.S;
+    if(!h.sized){h.sized=true;this.emit({e:'hood',id:h.id,on:true});const n=[],b=[];for(const j of this.slots[0].nodes)if(this.nbOf(j)===k){n.push(j);for(const e of S.adj[j])if(S.ba[e]===j||S.ba[e]===0)b.push(e);const o=j*6;for(let d=0;d<6;d++)S.f[o+d]=0;S.f[o+1]=-G*S.m[j];}
+      for(const e of b){S.ft[e]*=.45;S.fc[e]*=.6;S.fv[e]*=.45;} // old masonry, mortar joints
+      S.solve(Int32Array.from(n),n.length,Int32Array.from(b),b.length,260,true);let top=0;const w=new Map();for(const e of b){const u=S.utilOf(e),m=this.eid[S.bb[e]];w.set(m,Math.max(w.get(m)||0,u));top=Math.max(top,u);}
+      for(const e of b){const s=Math.max(1,Math.max(S.utilOf(e),.8*(w.get(this.eid[S.bb[e]])||0),.45*top)/.46);S.ft[e]*=s;S.fc[e]*=s;S.fv[e]*=s;this.scale[e]=s;}for(const e of b)S.util[e]=S.utilOf(e);for(const j of n)for(let d=0;d<3;d++)this.u0[j*3+d]=S.u[j*6+d];}
+    this.lists();S.fresh=true;this.solverQuiet=0;}
+  /** neighbours that have come to terms with what happened go back to sleep */
+  lull(){if(this.calmT<240||this.over&&this.calmT<900||this.gear.shaking)return;let c=false;for(const h of this.hood)if(h.on&&this.n-h.t>240){h.on=false;c=true;}if(c)this.lists();}
+  addThing(t){const s=this.newSlot('prop');if(s<0)return-1;const rb=this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()),hy=Math.sin(t.yaw/2),hw=Math.cos(t.yaw/2),[w,h,d]=t.s,p=t.p,y0=p[1]-h/2,slim=t.type==='tree'||t.type==='lamp'||t.type==='sign',ps=slim?[Math.min(w,.5),h,Math.min(d,.5)]:t.s.slice();
+    const co=(desc,x,y,z,m)=>{const c=this.world.createCollider(desc.setTranslation(x,y,z).setRotation({x:0,y:hy,z:0,w:hw}).setMass(m).setFriction(.6).setCollisionGroups(GROUPS.prop).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(9000),rb);this.byHandle.set(c.handle,-s);};
+    if(t.type==='tree'){const r=Math.min(w,d)*.42;co(RAPIER.ColliderDesc.cuboid(.2,(h-r)/2,.2),p[0],y0+(h-r)/2,p[2],t.mass*.6);co(RAPIER.ColliderDesc.ball(r),p[0],y0+h-r,p[2],t.mass*.4);}else co(RAPIER.ColliderDesc.cuboid(ps[0]/2,h/2,ps[2]/2),p[0],p[1],p[2],t.mass);
+    Object.assign(this.slots[s],{rb,prop:{id:t.id,type:t.type,p:p.slice(),s:ps,yaw:t.yaw},thing:true,pmass:t.mass,mass:t.mass,asleep:true,frozen:true,fid:0,cw:p.slice(),cap:TOUGH[t.type]||1e5});return s;}
   placeProp(p){
     const h=new RAPIER.Cuboid(p.s[0]/2,p.s[1]/2-.03,p.s[2]/2),y=Math.sin(p.yaw/2),q={x:0,y,z:0,w:Math.cos(p.yaw/2)},p0=p.p.slice();
     for(const[dx,dz]of[[0,0],[.45,0],[-.45,0],[0,.45],[0,-.45],[.7,.5],[-.7,-.5],[.7,-.5],[-.7,.5]]){p.p=[p0[0]+dx,p0[1]+.02,p0[2]+dz];if(!this.world.intersectionWithShape({x:p.p[0],y:p.p[1],z:p.p[2]},q,h)){this.addProp(p);return true;}}
@@ -206,11 +223,11 @@ export class Sim{
   // ---------------------------------------------------------------- rest
   // One wobbling piece keeps a whole heap awake in a physics engine. So whatever has come to rest on solid ground, or on something
   // already at rest, is set in place: it costs nothing, makes no dust, and is let go the moment something hits it or its support goes.
-  thaw(s){const r=this.slots[s];if(!r||!r.frozen)return;r.frozen=false;r.asleep=false;r.p0=null;r.quiet=0;r.slow=0;r.touch=Math.min(r.touch||0,46);r.sp0=0;r.vy0=0;r.w0=0;r.at=r.cw?.slice();r.rb.setBodyType(RAPIER.RigidBodyType.Dynamic,true);}
+  thaw(s){const r=this.slots[s];if(!r||!r.frozen)return;if(r.thing&&!r.met){r.met=true;this.hoodThings++;}r.frozen=false;r.asleep=false;r.p0=null;r.quiet=0;r.slow=0;r.touch=Math.min(r.touch||0,46);r.sp0=0;r.vy0=0;r.w0=0;r.at=r.cw?.slice();r.rb.setBodyType(RAPIER.RigidBodyType.Dynamic,true);}
   /** what rested on this piece is free again; it frees the next layer only if it really moves */
   release(key){const l=this.onto.get(key);if(!l)return;this.onto.delete(key);for(const[t,id]of l){const r=this.slots[t];if(r?.frozen&&r.fid===id)this.thaw(t);}}
   letGo(s,r){r.at=null;if(r.kind==='prop')this.release(-s);else for(const i of r.nodes)this.release(i);}
-  tryFreeze(s,r){const S=this.S,cols=r.kind==='prop'?[r.rb.collider(0)]:r.nodes.map(i=>this.col[i]),near=[],y=r.cw[1];let held=false;
+  tryFreeze(s,r){const S=this.S,cols=r.kind==='prop'?Array.from({length:r.rb.numColliders()},(_,i)=>r.rb.collider(i)):r.nodes.map(i=>this.col[i]),near=[],y=r.cw[1];let held=false;
     for(const c of cols){if(!c)continue;this.world.contactPairsWith(c,o=>{const k=this.byHandle.get(o.handle);if(k===undefined){let t=false;this.world.contactPair(c,o,m=>{if(m.numContacts())t=true;});if(t)held=true;return;}const t=k>0?S.isl[k]:-k;if(t===s)return;const O=this.slots[t];if(!O||O.kind==='ball')return;
         let hit=false;this.world.contactPair(c,o,m=>{if(m.numContacts())hit=true;});if(!hit)return;near.push(k);if((!t||O.frozen)&&(k>0?this.nodePos(k,T)[1]:O.cw?.[1]??0)<y+.15)held=true;});}
     if(!held)return false;r.frozen=true;r.asleep=true;r.fid=this.fid=(this.fid||0)+1;r.v[0]=r.v[1]=r.v[2]=r.w[0]=r.w[1]=r.w[2]=0;r.hot=0;r.rb.setBodyType(RAPIER.RigidBodyType.Fixed,false);
@@ -230,7 +247,7 @@ export class Sim{
   hidden(p,wide){const{o,p:q,k}=this.view,ax=[q[0]-o[0],q[1]-o[1],q[2]-o[2]],L=Math.hypot(...ax)||1,v=[p[0]-o[0],p[1]-o[1],p[2]-o[2]],a=(v[0]*ax[0]+v[1]*ax[1]+v[2]*ax[2])/L,r=Math.hypot(v[0]-ax[0]*a/L,(v[1]-ax[1]*a/L)*1.45,v[2]-ax[2]*a/L),R=.35+a*(wide?.36:.13),e=.22+.05*a,S=(a,b,x)=>{x=Math.max(0,Math.min(1,(x-a)/(b-a)));return x*x*(3-2*x);};
     return(1-S(R-e,R,r))*(1-S(L-1.05,L-.65,a))*S(.15,.55,k)>.5;}
   castRaw(o,d,max=400,noBall=true,noProp=false){
-    const ray=new RAPIER.Ray({x:o[0],y:o[1],z:o[2]},{x:d[0],y:d[1],z:d[2]}),h=this.world.castRayAndGetNormal(ray,max,true,undefined,undefined,undefined,undefined,noBall?c=>{const k=this.byHandle.get(c.handle);return !(k<0&&(noProp||this.slots[-k]?.kind==='ball'));}:undefined);
+    const ray=new RAPIER.Ray({x:o[0],y:o[1],z:o[2]},{x:d[0],y:d[1],z:d[2]}),h=this.world.castRayAndGetNormal(ray,max,true,undefined,undefined,undefined,undefined,noBall?c=>{const k=this.byHandle.get(c.handle);if(this.sunk&&k>0&&!this.S.isl[k]&&this.sunk.has(this.nbOf(k)-1))return false;return !(k<0&&(noProp||this.slots[-k]?.kind==='ball'));}:undefined);
     if(!h)return null;const t=h.timeOfImpact??h.toi,k=this.byHandle.get(h.collider.handle);
     return{t,p:[o[0]+d[0]*t,o[1]+d[1]*t,o[2]+d[2]*t],n:[h.normal.x,h.normal.y,h.normal.z],node:k>0?k:k===undefined?-1:0,slot:k>0?this.S.isl[k]:k<0?-k:0,prop:k<0};
   }
@@ -241,7 +258,7 @@ export class Sim{
     if(!QUIET.has(m.c)){this.still=false;this.rested=0;this.touched=true;this.calmT=0;}
     switch(m.c){
       case'hammer':return this.hammer(m.o,norm(m.d),m.power);
-      case'view':this.view=m.k>.1?m:null;return;case'c4':return this.plan.place(m);case'c4preview':return this.plan.preview(m);case'c4fill':return this.plan.fill(m);case'c4undo':return this.plan.undo();case'c4pick':return this.plan.pick(m);case'c4group':return this.plan.group(m);case'c4clear':return this.plan.clear(m.g);case'boom':return this.plan.boom(m);
+      case'view':this.view=m.k>.1?m:null;this.sunk=m.sunk?.length?new Set(m.sunk):null;return;case'c4':return this.plan.place(m);case'c4preview':return this.plan.preview(m);case'c4fill':return this.plan.fill(m);case'c4undo':return this.plan.undo();case'c4pick':return this.plan.pick(m);case'c4group':return this.plan.group(m);case'c4clear':return this.plan.clear(m.g);case'boom':return this.plan.boom(m);
       case'wave':case'waterClear':return this.water.cmd(m);
       case'quake':case'winch':case'winchTo':case'winchFree':case'winchOff':case'lance':case'drop':return this.gear.cmd(m);
       case'pick':{const h=this.cast(m.o,norm(m.d));this.emit(h?{e:'pick',p:h.p,n:h.n,floor:Math.max(0,this.B.floorsY.findLastIndex(y=>y<=h.p[1]+.3))}:{e:'pick',p:null});return;}
@@ -258,11 +275,13 @@ export class Sim{
   }
   hammer(o,d,pw){
     const h=this.cast(o,d);if(!h){this.emit({e:'miss'});return;}this.raypanes(o,d,h.t+.05,.3+pw*.7);
+    if(h.node>0&&!h.slot)this.rouse(h.node);
     if(h.node<=0){if(h.prop){this.thaw(h.slot);const r=this.slots[h.slot],j=60+900*pw+6e4*pw**4;r.rb.applyImpulseAtPoint({x:d[0]*j,y:d[1]*j+j*.3,z:d[2]*j},{x:h.p[0],y:h.p[1],z:h.p[2]},true);if(pw>.45)this.breakProp(h.slot,d.map(x=>x*5));}this.emit({e:'hit',tool:'hammer',p:h.p,n:h.n,k:.15+pw*.4});return;}
     this.emit({e:'hit',tool:'hammer',p:h.p,n:h.n,k:.2+.8*pw});this.solverQuiet=0;
     if(pw>.42){ // a swing from a very large person: directional shock
       const k=(pw-.42)/.58,R=.7+k*k*7.5;this.shock([h.p[0]+d[0]*R*.35,h.p[1]+d[1]*R*.35,h.p[2]+d[2]*R*.35],R,.45+k*1.3,d,6+k*k*46);if(k>.55)this.emit({e:'blast',p:h.p,r:R,k:k*.55});return;}
     // chip: carve a pocket around the impact, everything else stays attached
+    if(!h.slot)this.rouse(h.node);
     const i=h.node,s=h.slot,pt=this.toChunk(i,h.p),dl=irot(this.slots[s].q,...d,[0,0,0]),nl=irot(this.slots[s].q,...h.n,[0,0,0]),rad=.13+pw*.62;
     const hits=(this.hitN.get(i)||0)+1;this.hitN.set(i,hits);
     for(const e of this.S.adj[i])this.S.dmg[e]=Math.min(1,this.S.dmg[e]+.03+pw*.16);
@@ -288,6 +307,7 @@ export class Sim{
     }
     hit.sort((a,b)=>a[0]-b[0]);let budget=more>40?6:more>12?13:26;const crowd=this.awake>this.q.awake*1.4;
     const push=(i,x,y,z,f)=>{const l=Math.hypot(x,y,z)||1,j=()=>this.rand(.6,1.2);let v=[x/l*sp*f*j(),y/l*sp*f*j()+sp*f*.12,z/l*sp*f*j()];if(dir)v=v.map((q,a)=>q*.35+dir[a]*sp*f*j());this.impulses.push({i,v});};
+    for(const[dist,i]of hit)if((1-dist/R)*k>.08&&S.alive[i]&&!S.isl[i])this.rouse(i);
     for(const[dist,i,x,y,z]of hit){
       if(!S.alive[i])continue;const f=1-dist/R,mt=Math.min(1.3,(.8/Math.cbrt(S.vol[i]+.05))),q=f*k;
       this.scorch[i]=Math.max(this.scorch[i],Math.min(1,this.scorch[i]+(dir?.1:f*1.1)));
@@ -304,7 +324,7 @@ export class Sim{
   // -- cutter
   planeNodes(o,d1,d2,tmin,tmax,out){ // nodes crossed by the wedge between two rays
     const n=norm(cross(d1,d2)),m=norm([d1[0]+d2[0],d1[1]+d2[1],d1[2]+d2[2]]),ca=Math.min(d1[0]*m[0]+d1[1]*m[1]+d1[2]*m[2],.99999),S=this.S,sa=Math.sqrt(1-ca*ca);
-    for(let s=0;s<this.slotHi;s++){const r=this.slots[s];if(!r||(s&&r.kind!=='isl'))continue;const list=s?r.nodes:this.sn;for(const i of list){if(!i)continue;this.nodePos(i,T);const x=T[0]-o[0],y=T[1]-o[1],z=T[2]-o[2],h=x*n[0]+y*n[1]+z*n[2],R=Math.cbrt(S.vol[i])*1.4;if(Math.abs(h)>R)continue;const t=x*m[0]+y*m[1]+z*m[2];if(t<tmin-R*.5||t>tmax+R*.3)continue;
+    for(let s=0;s<this.slotHi;s++){const r=this.slots[s];if(!r||(s&&r.kind!=='isl'))continue;const list=r.nodes;for(const i of list){if(!i)continue;this.nodePos(i,T);const x=T[0]-o[0],y=T[1]-o[1],z=T[2]-o[2],h=x*n[0]+y*n[1]+z*n[2],R=Math.cbrt(S.vol[i])*1.4;if(Math.abs(h)>R)continue;const t=x*m[0]+y*m[1]+z*m[2];if(t<tmin-R*.5||t>tmax+R*.3)continue;
         const lat=Math.sqrt(Math.max(0,x*x+y*y+z*z-t*t-h*h));if(lat>t*sa/ca+R*.42)continue;out.push(i);}}return n;}
   slice(i,n,p,kerf=.012){ // split chunk i by a WORLD plane, no bond across
     const S=this.S,s=S.isl[i],q=this.slots[s].q,nl=irot(q,...n,[0,0,0]),pl=this.toChunk(i,p),d=nl[0]*pl[0]+nl[1]*pl[1]+nl[2]*pl[2],P=this.poly[i];
@@ -317,10 +337,11 @@ export class Sim{
   cutRays(rays){
     const[[o,a],[,b]]=rays,d1=norm(a),d2=norm(b),mid=norm([d1[0]+d2[0],d1[1]+d2[1],d1[2]+d2[2]]);const hs=[this.cast(o,d1),this.cast(o,mid),this.cast(o,d2)].filter(h=>h&&(h.node>0||h.prop));
     if(!hs.length)return;const t=Math.min(...hs.map(h=>h.t)),list=[];this.raypanes(o,mid,t+.6,.4);const n=this.planeNodes(o,d1,d2,t-.4,t+1.1,list);if(!Number.isFinite(n[0]))return;
-    this.emit({e:'cut',pts:hs.map(h=>h.p)});this.emit({e:'hit',tool:'cut',p:hs[0].p,n:hs[0].n,k:.4});for(const i of list)if(this.S.alive[i])this.slice(i,n,o,.012);
+    this.emit({e:'cut',pts:hs.map(h=>h.p)});this.emit({e:'hit',tool:'cut',p:hs[0].p,n:hs[0].n,k:.4});for(const i of list)if(!this.S.isl[i])this.rouse(i);for(const i of list)if(this.S.alive[i])this.slice(i,n,o,.012);
   }
   cutTap(o,d){
     const h=this.cast(o,d);if(!h||h.node<=0){this.emit({e:'miss'});return;}this.raypanes(o,d,h.t+.05,.4);
+    if(!h.slot)this.rouse(h.node);
     const S=this.S,i=h.node,e=this.els[this.eid[i]],s=h.slot;
     const slant=norm([this.rand(-.22,.22)+d[0]*.35,1,this.rand(-.22,.22)+d[2]*.35]);
     const vert=['col','core','wall','shell'].includes(e.type);
@@ -353,7 +374,7 @@ export class Sim{
       const acc=130*DT;let dv=[a[0]-v[0],a[1]-v[1]+G*DT,a[2]-v[2]];l=Math.hypot(...dv);if(l>acc)dv=dv.map(x=>x*acc/l);r.rb.setLinvel({x:v[0]+dv[0],y:v[1]+dv[1],z:v[2]+dv[2]},true);h[0]+=(p[0]-h[0])*.05;h[2]+=(p[2]-h[2])*.05;}
     else{const dx=p[0]-h[0],dy=p[1]-h[1],dz=p[2]-h[2],l=Math.hypot(dx,dy,dz);if(l>k.L){const n=[dx/l,dy/l,dz/l],vn=v[0]*n[0]+v[1]*n[1]+(v[2]*n[2])-G*DT*n[1],b=Math.min(3,(l-k.L)*8);if(vn>-b){const c=vn+b;r.rb.setLinvel({x:v[0]-n[0]*c,y:v[1]-n[1]*c,z:v[2]-n[2]*c},true);}}}
   }
-  breakProp(s,v){const r=this.slots[s];if(!r||r.kind!=='prop')return;const p=this.toWorld(s,...r.prop.p);this.emit({e:'propBreak',id:r.prop.id,p,v:v||r.v.slice()});this.byHandle.forEach((q,k)=>{if(q===-s)this.byHandle.delete(k);});this.dropSlot(s);}
+  breakProp(s,v){const r=this.slots[s];if(!r||r.kind!=='prop')return;const p=this.toWorld(s,...r.prop.p);if(r.thing){if(!r.met)this.hoodThings++;if(r.prop.type==='pump')this.at(.12,()=>{this.emit({e:'blast',p,r:4.5,k:.8});this.shock(p,4.2,1.05,null,15);});}this.emit({e:r.thing?'thingBreak':'propBreak',id:r.prop.id,p,v:v||r.v.slice()});this.byHandle.forEach((q,k)=>{if(q===-s)this.byHandle.delete(k);});this.dropSlot(s);}
 
   // ---------------------------------------------------------------- step
   step(){
@@ -366,7 +387,7 @@ export class Sim{
     this.world.step(this.eq);const t1=now();
     this.contacts();this.solveStatic();this.solveDynamic();
     this.islands();this.pushAll();this.newLinks();S.recycle();const t2=now();
-    this.sync();this.settle();this.ballGlass();
+    this.sync();this.settle();if(this.n%60===0)this.lull();this.ballGlass();
     this.stepMs+=(now()-t0-this.stepMs)*.1;this.prof=[t1-t0,t2-t1,now()-t2];
     if(this.n%6===0)this.judge();
     if(this.verts!==this.vertsAt||this.chunkDirty||this.n%4===0){this.vertsAt=this.verts;this.chOut=this.chunkState();this.chunkDirty=false;}
@@ -395,6 +416,7 @@ export class Sim{
         if(N<0){if(r.frozen&&imp>2.6)this.thaw(s);if(r.kind==='prop'&&F>r.cap&&imp>1.5)this.at(0,()=>this.breakProp(s));else if(r.kind==='ball')acc(rest,s,F,0);continue;}
         if(!N||!S.alive[N])continue;
         if(r.frozen){if(imp>2.6&&(o.kind==='ball'||F0>(r.mass||0)*40)||!o.frozen&&s&&!S.adj[N].length&&F0>S.vol[N]*6e6+4e4)this.thaw(s);else continue;}
+        if(!s&&this.asleepHood(N)){if(F0<1.6e5||imp<1.5&&F0<6e5)continue;this.rouse(N);}else if(!s&&this.nbOf(N)&&imp>1.2)this.rouse(N);
         // external load on the structural model (rest frame), pushed away from the other body
         this.nodePos(N,T);const c=T.slice();let ox=0,oy=1,oz=0;if(ON>0){this.nodePos(ON,T2);ox=T2[0]-c[0];oy=T2[1]-c[1];oz=T2[2]-c[2];}else if(o.kind==='ball'){ox=o.t[0]-c[0];oy=o.t[1]-c[1];oz=o.t[2]-c[2];}else if(o.kind==='prop'){oy=1;}else oy=-1;
         let cap=0;for(const e of S.adj[N])cap+=S.A[e]*S.fv[e]*(1-.6*S.dmg[e]);
@@ -527,10 +549,12 @@ export class Sim{
     for(let s=1;s<n;s++){const r=this.slots[s],o=s*8;if(!r){b[o+3]=1;continue;}b[o]=r.q[0];b[o+1]=r.q[1];b[o+2]=r.q[2];b[o+3]=r.q[3];b[o+4]=r.t[0];b[o+5]=r.t[1];b[o+6]=r.t[2];b[o+7]=1;}
     const geo=this.geoOut.empty?null:this.geoOut.done();if(geo)this.geoOut=new GeoWriter();
     const ch=this.chOut||(geo||this.chunkDirty?this.chunkState(true):null);this.chOut=null;const ev=this.events;this.events=[];const births=this.births;this.births=[];const k=this.wreck&&this.slots[this.wreck.slot];
-    return{type:'frame',water:this.water.frame(),n:this.n,time:this.time,slots:n,bodies:b,chunks:ch,geo,births,events:ev,stats:{stepMs:this.stepMs,bodies:this.bodies||0,awake:this.awake,chunks:this.live||0,standing:this.standing,topY:this.topY,maxUtil:this.strain,strain:this.strain,over:this.over||0,rubble:1-this.standing,c4:this.plan.count(),quake:this.gear.quakeStat(),winch:this.gear.winchStat(),water:this.water.stat(),wreck:k?{hook:this.wreck.hook.slice(),ball:k.t.slice(),r:k.r}:null}};
+    return{type:'frame',water:this.water.frame(),n:this.n,time:this.time,slots:n,bodies:b,chunks:ch,geo,births,events:ev,stats:{stepMs:this.stepMs,bodies:this.bodies||0,awake:this.awake,chunks:this.live||0,standing:this.standing,topY:this.topY,maxUtil:this.strain,strain:this.strain,over:this.over||0,rubble:1-this.standing,c4:this.plan.count(),quake:this.gear.quakeStat(),winch:this.gear.winchStat(),water:this.water.stat(),hood:this.hood.length?{hit:this.hood.filter(h=>h.sized).length,down:this.hood.filter(h=>h.sized&&h.left<.4).length,things:this.hoodThings}:null,wreck:k?{hook:this.wreck.hook.slice(),ball:k.t.slice(),r:k.r}:null}};
   }
-  judge(){let m=0,top=0,live=0;const S=this.S;for(const i of this.sn)if(i){m+=S.m[i];}for(let i=1;i<S.n;i++)if(S.alive[i])live++;for(const i of this.sn)top=Math.max(top,S.c[i*3+1]);
-    this.staticTop=top;let falling=false;for(let k=1;k<this.slotHi;k++){const r=this.slots[k];if(!r||r.kind!=='isl')continue;for(const i of r.nodes)top=Math.max(top,this.nodePos(i,T)[1]);if(!r.asleep&&r.nodes.length>8&&Math.hypot(...r.v)+Math.hypot(...r.w)>.7)falling=true;}
+  judge(){let m=0,top=0,live=0;const S=this.S;for(const i of this.sn)if(i&&!this.nbOf(i)){m+=S.m[i];}for(let i=1;i<S.n;i++)if(S.alive[i]&&!this.nbOf(i))live++;for(const i of this.sn)if(!this.nbOf(i))top=Math.max(top,S.c[i*3+1]);
+    if(this.hood.length&&this.n%30===0)for(const h of this.hood)if(h.sized)h.left=0;if(this.hood.length&&this.n%30===0){for(const i of this.slots[0].nodes){const k=this.nbOf(i);if(k)this.hood[k-1].left+=S.m[i]/this.hood[k-1].mass;}for(const h of this.hood)if(!h.sized)h.left=1;}
+
+    this.staticTop=top;let falling=false;for(let k=1;k<this.slotHi;k++){const r=this.slots[k];if(!r||r.kind!=='isl')continue;if(!this.nbOf(r.nodes[0]))for(const i of r.nodes)top=Math.max(top,this.nodePos(i,T)[1]);if(!r.asleep&&r.nodes.length>8&&Math.hypot(...r.v)+Math.hypot(...r.w)>.7)falling=true;}
     this.calm=falling||m/this.mass0>=.22?0:(this.calm||0)+1; /* quiet time since it came down */ this.live=live;this.standing=m/this.mass0;this.topY=top;
     if(!this.wasDown&&this.standing<.22&&(this.calm>9&&top<this.info.height*.62&&this.moving<Math.max(30,this.awake*.6)||(this.lowT=(this.lowT||0)+1)>110)){this.wasDown=true;this.emit({e:'down',standing:this.standing});}
     if(this.standing<.97){if(this.moving<4&&!this.quiet){this.quiet=true;this.emit({e:'settled'});}else if(this.moving>25)this.quiet=false;}}

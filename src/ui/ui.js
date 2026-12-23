@@ -10,6 +10,7 @@ import { createNear } from './near.js';
 import { createSaved, cleanUI } from './saved.js';
 import { createPlayer } from './player.js';
 import { ramp, RAMP_CSS } from './ramp.js';
+import { withType } from '../fx/things.js';
 
 const $ = (s, r = document) => r.querySelector(s), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const store = { get(k, d) { try { const v = localStorage.getItem('deadload.ui.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('deadload.ui.' + k, JSON.stringify(v)); } catch {} } };
@@ -32,7 +33,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   const hud = $('#hud') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'hud' })), canvas = $('#view');
   const S = { // everything the player can set
     tool: 'hammer', hammer: .38, c4: .45, stagger: .12, lance: .5, winch: .6, wmass: .5, wh: .4, amp: .45, freq: .45, wave: .45, mass: .5, speed: .42, dens: .72, rad: .45, time: 1, load: false,
-    tips: store.get('tips', false), sound: store.get('sound', true), buzz: store.get('buzz', true), smoke: store.get('smoke', 'classic'), quality: quality || 'high', building: current || (buildings[0] && buildings[0].id),
+    tips: store.get('tips', false), sound: store.get('sound', true), buzz: store.get('buzz', true), smoke: store.get('smoke', 'classic'), hood: store.get('hood', true) !== false, quality: quality || 'high', building: current || (buildings[0] && buildings[0].id),
   };
   const speed = () => 15 + 145 * Math.pow(S.speed, 1.35), radius = () => .2 + .9 * S.rad, dens = () => density(S.dens);
   const cubic = v => Math.round(v / (v < 100 ? 1 : 10)) * (v < 100 ? 1 : 10) >= 1 ? (Math.round(v / (v < 100 ? 1 : 10)) * (v < 100 ? 1 : 10)).toLocaleString('en-US') + ' m³' : '0 m³';
@@ -111,6 +112,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   // ---- tools --------------------------------------------------------------------------------------
   const run = { t: 0, on: false, hits: 0, charges: 0, balls: 0, cuts: 0, swings: 0, drops: 0, pulls: 0, waves: 0, down: 0, stood: 1 }; // one attempt, for the result card
   const began = () => { if (!run.on && !run.down) { run.on = true; run.t = 0; } if (!el.hint.hidden) hideHint(); };
+  let hoodNow = null, cars = 0; // stats.hood, and the cars that will not be driven home
   let water = null; // stats.water while there is any
   const inTool = t => S.tool === t;
   function showBall() { const w = canvas.clientWidth, h = canvas.clientHeight, r = input.ray(w * (w > h ? .3 : .16), h * .42); send({ c: 'wreck', on: true, o: r.o, d: r.d, mass: S.mass }); }
@@ -282,9 +284,15 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   let banT = 0, banK = '', banCd = {}, downT = 0;
   function banner(text, hot, key = text, cool = 9) { if (title.active || run.down || (banCd[key] || 0) > clock) return; banCd[key] = clock + cool; el.banner.innerHTML = `<span class="${hot ? 'hot' : ''}">${text}</span>`; banT = 2.3; }
   function plural(n, w, p = w + 's') { return n ? `${num(n)} ${n === 1 ? w : p}` : ''; }
+  /** what the street has to say about it */
+  function hoodLine() {
+    const h = hoodNow; if (!S.hood || !h) return ''; const hit = h.hit || 0, lost = h.down || 0, n = h.things || 0; if (!hit && !lost && !n && !cars) return 'Neighbours: untouched. They will complain anyway.';
+    const odd = Math.max(0, n - cars), t = [hit ? plural(hit, 'house') + ' hit' : '', lost ? num(lost) + ' lost' : '', plural(cars, 'car'), odd ? plural(odd, 'thing') + ' in the street' : ''].filter(Boolean).join(', ');
+    return `Neighbours: ${t}. ${lost > 1 ? 'You are not getting this deposit back.' : lost ? 'That one was not on the plan.' : hit ? 'Expect letters.' : cars > 3 ? 'The insurers have your number.' : 'A broom will do.'}`;
+  }
   function showResult() {
     const again = saved && run.charges && saved.last && saved.last.building === S.building, b = buildings.find(x => x.id === S.building), used = [plural(run.charges, 'charge'), plural(run.swings, 'swing'), plural(run.balls, 'cannonball'), plural(run.cuts, 'cut'), plural(run.drops, 'drop'), plural(run.pulls, 'pull'), plural(run.waves, 'wave')].filter(Boolean).slice(0, 3).join(', ');
-    el.banner.innerHTML = ''; el.result.innerHTML = `<button class="x" type="button" data-do="resClose" aria-label="Dismiss">${ICONS.close}</button><h2>It's down</h2><p class="tn"><b>${Math.max(1, Math.round(run.t))} s</b>${used ? `<span>${used}</span>` : ''}<span>${num(pieces)} pieces</span></p><div class="r-b">${session ? `${again ? '<button class="btn hotb" type="button" data-do="runBack">Run it back</button>' : ''}<button class="btn${again ? '' : ' hotb'}" type="button" data-do="watchRun">Watch replay</button>` : ''}<button class="btn" type="button" data-do="rebuild">Start fresh</button><button class="btn" type="button" data-do="nextSite">Next building</button></div>`;
+    el.banner.innerHTML = ''; el.result.innerHTML = `<button class="x" type="button" data-do="resClose" aria-label="Dismiss">${ICONS.close}</button><h2>It's down</h2><p class="tn"><b>${Math.max(1, Math.round(run.t))} s</b>${used ? `<span>${used}</span>` : ''}<span>${num(pieces)} pieces</span></p>${hoodLine() ? `<p class="r-n tn">${hoodLine()}</p>` : ''}<div class="r-b">${session ? `${again ? '<button class="btn hotb" type="button" data-do="runBack">Run it back</button>' : ''}<button class="btn${again ? '' : ' hotb'}" type="button" data-do="watchRun">Watch replay</button>` : ''}<button class="btn" type="button" data-do="rebuild">Start fresh</button><button class="btn" type="button" data-do="nextSite">Next building</button></div>`;
     el.result.hidden = false; el.result.setAttribute('aria-label', `${b ? b.name : 'Building'} is down`); buzz([20, 60, 20]); paintTip();
   }
 
@@ -294,21 +302,29 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     opener = document.activeElement; const h = $('h2', el.sheet), b = $('.body', el.sheet); el.sheet.dataset.s = name; click('open');
     if (name === 'saved') { h.textContent = 'Saved'; el.sheet.hidden = false; saved.open(tab); $('header button', el.sheet).focus({ preventScroll: true }); return; }
     if (name === 'sites') {
-      h.textContent = 'Pick a building'; const tall = Math.max(...buildings.map(x => x.height)), H = innerHeight < 520 ? 128 : 236, k = (H - 22) / Math.max(tall, 30);
-      b.innerHTML = `<div class="street">${buildings.map(x => `<button class="lot${x.id === S.building ? ' on' : ''}" type="button" data-site="${x.id}">${elevation(x, 132, H, k)}<b>${x.name}</b><span class="tn lot-n">${kindOf(x)}, ${Math.round(x.height)} m</span><span class="lot-b">${x.blurb || ''}</span></button>`).join('')}</div>`;
+      h.textContent = 'Pick a building'; paintStreet();
     } else {
       h.textContent = 'Settings'; const row = (l, k, d) => `<div class="row"><span><b>${l}</b><small>${d}</small></span><button class="sw" type="button" role="switch" data-set="${k}" aria-checked="${S[k]}" aria-label="${l}"><i></i></button></div>`;
       b.innerHTML = `${session ? `<div class="row two"><button class="btn" type="button" data-do="setups">${ICONS.save}Saved setups</button><button class="btn" type="button" data-do="replays">${ICONS.film}Replays</button></div>` : ''}<div class="row q"><span><b>Quality</b><small>Lower it if the game stutters.</small></span><div class="seg" role="radiogroup" aria-label="Quality">${[['low', 'Low'], ['med', 'Medium'], ['high', 'High']].map(([v, t]) => `<button type="button" role="radio" data-q="${v}" class="${S.quality === v ? 'on' : ''}" aria-checked="${S.quality === v}">${t}</button>`).join('')}</div></div>
         <div class="row q"><span><b>Smoke</b><small class="sm-t">${smokeText()}</small></span><div class="seg" role="radiogroup" aria-label="Smoke">${[['classic', 'Classic'], ['volumetric', 'Volumetric']].map(([v, t]) => `<button type="button" role="radio" data-smoke="${v}" class="${S.smoke === v ? 'on' : ''}" aria-checked="${S.smoke === v}">${t}</button>`).join('')}</div></div>
+        <div class="row q"><span><b>Neighbourhood</b><small class="hd-t">${hoodText()}</small></span><div class="seg" role="radiogroup" aria-label="Neighbourhood">${[[true, 'Destructible'], [false, 'Scenery']].map(([v, t]) => `<button type="button" role="radio" data-hood="${v ? 1 : 0}" class="${S.hood === v ? 'on' : ''}" aria-checked="${S.hood === v}">${t}</button>`).join('')}</div></div>
         ${row('Sound', 'sound', 'Impacts, creaks and the city.')}${row('Tips', 'tips', 'Mark the columns worth hitting.')}${navigator.vibrate ? row('Vibration', 'buzz', 'A tap in the hand with every hit.') : ''}
         <div class="row ends2"><button class="btn" type="button" data-do="home">Reset view</button><button class="btn" type="button" data-do="clearBalls">Clear cannonballs</button><button class="btn" type="button" data-do="hintShow">Show controls</button></div>`;
     }
     el.sheet.hidden = false; const cur = $('.lot.on', b); if (cur) cur.scrollIntoView({ inline: 'center', block: 'nearest' }); $('header button', el.sheet).focus({ preventScroll: true });
   }
+  // 16 buildings are a long street: a row of kinds narrows it down. Newcomers without a kind still show under All.
+  const KINDS = [['all', 'All'], ['low', 'Low', 'corner court stilts garage'], ['tall', 'Towers', 'exchange needle spire twins crooked'], ['odd', 'Odd', 'gate loop logs topheavy crooked stilts'], ['works', 'Works', 'stack cooling viaduct garage']]; let siteKind = 'all';
+  function paintStreet() {
+    const b = $('.body', el.sheet), K = KINDS.map(([id, t, l]) => [id, t, l ? buildings.filter(x => l.split(' ').includes(x.id)) : buildings]), list = K.find(k => k[0] === siteKind)[2], tall = Math.max(30, ...list.map(x => x.height)), H = innerHeight < 520 ? 118 : 220, k = (H - 24) / tall;
+    b.innerHTML = `<div class="kinds" role="radiogroup" aria-label="Kind">${K.map(([id, t, l]) => `<button type="button" role="radio" data-kind="${id}" class="${id === siteKind ? 'on' : ''}" aria-checked="${id === siteKind}">${t}<i class="tn">${l.length}</i></button>`).join('')}</div>
+      <div class="street">${list.map(x => `<button class="lot${x.id === S.building ? ' on' : ''}" type="button" data-site="${x.id}">${elevation(x, 132, H, k * Math.min(2, Math.pow(tall / x.height, .32)))}<b>${x.name}</b><span class="tn lot-n">${kindOf(x)}, ${Math.round(x.height)} m</span><span class="lot-b">${x.blurb || ''}</span></button>`).join('')}</div>`;
+    const cur = $('.lot.on', b); if (cur) cur.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }
   function closeSheet() { if (el.sheet.hidden) return; el.sheet.hidden = true; if (opener && opener.focus) opener.focus({ preventScroll: true }); }
   function hideHint() { el.hint.hidden = true; store.set('hinted', true); }
 
-  function resetRun() { Object.assign(run, { t: 0, on: false, charges: 0, balls: 0, cuts: 0, swings: 0, drops: 0, pulls: 0, waves: 0, down: 0 }); water = null; waveT = 0; c4.reset(); near.reset(); shake(false); winch = pull = hookAt = null; collapseT = 0; standWas = lastStand = 1; tips = []; tipsAt = clock + .8; el.result.hidden = true; el.banner.innerHTML = ''; banCd = {}; strain = shownStrain = 0; downT = 0; wreckNow = null; wt = null; trail = []; audio.ui('cutOff'); paintTip(); }
+  function resetRun() { Object.assign(run, { t: 0, on: false, charges: 0, balls: 0, cuts: 0, swings: 0, drops: 0, pulls: 0, waves: 0, down: 0 }); water = null; hoodNow = null; cars = 0; waveT = 0; c4.reset(); near.reset(); shake(false); winch = pull = hookAt = null; collapseT = 0; standWas = lastStand = 1; tips = []; tipsAt = clock + .8; el.result.hidden = true; el.banner.innerHTML = ''; banCd = {}; strain = shownStrain = 0; downT = 0; wreckNow = null; wt = null; trail = []; audio.ui('cutOff'); paintTip(); }
   let ballAgain = 0;
   function rebuild() { resetRun(); fx.clear(); onReset(); if (S.tool === 'ball') ballAgain = .7; }
   function goSite(id) { closeSheet(); S.building = id; paintSite(); resetRun(); fx.clear(); onBuilding(id); if (S.tool === 'ball') ballAgain = .7; }
@@ -330,11 +346,19 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     if (d.pl) { playerDo(d.pl); return; } if (saved && (d.sv || d.tab)) { saved.click(d, b); return; }
     if (d.do) DO[d.do](); else if (c4.click(d, b)) return; else if (d.tool) setTool(d.tool); else if (d.site) { click('open'); goSite(d.site); }
     else if (d.q) { S.quality = d.q; applyQuality(); click('toggle'); for (const x of hud.querySelectorAll('[data-q]')) { x.classList.toggle('on', x.dataset.q === d.q); x.setAttribute('aria-checked', x.dataset.q === d.q); } }
+    else if (d.hood) { setHood(d.hood === '1'); }
+    else if (d.kind) { siteKind = d.kind; click('toggle'); paintStreet(); }
     else if (d.smoke) { setSmoke(d.smoke); click('toggle'); }
     else if (d.set) { const v = !S[d.set]; if (d.set === 'tips') setTips(v); else { S[d.set] = v; store.set(d.set, v); if (d.set === 'sound') audio.setMuted(!v); click('toggle'); if (d.set === 'buzz') buzz(20); } b.setAttribute('aria-checked', v); }
   });
   hud.addEventListener('change', e => { if (saved && e.target.dataset.name) saved.rename(e.target); });
   hud.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.name) e.target.blur(); });
+  const hoodText = () => S.hood ? 'Houses, cars and trees can go too.' : 'Untouchable. Lighter on the phone.';
+  /** read by main.js when it builds; an untouched site is rebuilt at once, a run in progress is left alone */
+  function setHood(v) {
+    if (v === S.hood) return; S.hood = v; store.set('hood', v); click('toggle'); for (const x of hud.querySelectorAll('[data-hood]')) { const on = (x.dataset.hood === '1') === v; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); } const t = $('.hd-t', hud); if (t) t.textContent = hoodText();
+    if (!run.on && !run.down && !c4.count && !watching()) rebuild(); else toast('From the next rebuild on');
+  }
   const smokeText = () => S.smoke === 'classic' ? 'Light on the phone.' : 'Real depth and shadows. Heavier.';
   function setSmoke(v) { // the renderer may hand it back if this device cannot hold it
     S.smoke = v; store.set('smoke', v); if (fx.setSmoke) fx.setSmoke(v, () => { setSmoke('classic'); toast('Volumetric smoke is too heavy here. Back to Classic.'); });
@@ -357,7 +381,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     if (audio.setView) audio.setView(world.three.camera);
     if (stats) {
       if (stats.tape) lastN = stats.tape.n;
-      wreckNow = stats.wreck || null; quakeNow = stats.quake || null; water = stats.water && stats.water.bucket + stats.water.moving + stats.water.pooled > .5 ? stats.water : null; if (stats.winch) { winch = stats.winch; hookT = 0; } else if ((hookT -= dt) <= 0) winch = null; strain = clamp(stats.strain || 0, 0, 1); pieces = stats.chunks || pieces; if (stats.bodies > 1 && stats.rubble) pieces = Math.max(stats.chunks || 0, stats.rubble);
+      wreckNow = stats.wreck || null; quakeNow = stats.quake || null; if (stats.hood) hoodNow = stats.hood; water = stats.water && stats.water.bucket + stats.water.moving + stats.water.pooled > .5 ? stats.water : null; if (stats.winch) { winch = stats.winch; hookT = 0; } else if ((hookT -= dt) <= 0) winch = null; strain = clamp(stats.strain || 0, 0, 1); pieces = stats.chunks || pieces; if (stats.bodies > 1 && stats.rubble) pieces = Math.max(stats.chunks || 0, stats.rubble);
       if (stats.standing != null) lastStand = stats.standing;
     }
     if (wt) { const k = Math.exp(-dt * 9); if (Math.abs(grab[0]) + Math.abs(grab[1]) > .6) { grab[0] *= k; grab[1] *= k; wreckDirty = true; } if (wreckDirty || (held += dt) > .06) { wreckDirty = false; held = 0; sendTarget(); } }
@@ -393,6 +417,8 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
       case 'bucketTip': collapseT = Math.max(collapseT, 2.2); waveT = 7; break; // stand aside for the show
       case 'winchOn': hookAt = ev.p; buzz(20); if (pull) sendPull(); break;
       case 'ball': if (ev.kind === 'wreck') { wreckBall = ev; paintSlider('mass'); } break;
+      case 'hood': if (ev.on && !watching()) banner('That was the neighbours', false, 'hood', 40); break;
+      case 'thingBreak': withType(ev, t => { if (t === 'car' || t === 'van') cars++; }); break;
       case 'tips': setTipList(ev.list); break;
       case 'blast': buzz(40); break;
       case 'miss': if (S.tool !== 'hammer' && S.tool !== 'cannon' && !burn) click('deny'); break;

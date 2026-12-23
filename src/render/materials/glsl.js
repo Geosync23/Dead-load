@@ -21,6 +21,8 @@ export const U = {
   uViewH: { value: 900 }, uPxScale: { value: 0.001 },        // metres per pixel per metre of depth
   uExt: { value: c(0xcfc8ba) }, uAcc: { value: c(0xc4502c) }, uInt: { value: c(0xe9e1d2) },
   uClose: { value: 0 }, uPivot: { value: new THREE.Vector3() }, uGroundAO: { value: null },
+  uSink: { value: new Float32Array(16) },                    // how far each neighbour is lowered while it blocks the view
+  uCell: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 1e3, 0, 1e3)) },   // panel grid of each neighbour: x origin, pitch, z origin, pitch
   uFoot: { value: new THREE.Vector2(8, 8) }, uTopY: { value: 20 }, uMass: { value: 1 },
 };
 

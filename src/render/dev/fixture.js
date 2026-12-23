@@ -10,9 +10,9 @@ const built = buildBuilding(P.get('b') || 'court', 1, P.get('q') || 'high'); wor
 world.focus(built.info, P.has('static'));
 
 // ---- fake simulation: chunk centres, pseudo utilisation, scripted topple ----
-const n = built.chunkCount, slots = 1200, bodies = new Float32Array(slots * 8), ch = new Float32Array(n * 8), cen = new Float32Array(n * 4);
+const n = built.info.chunks || built.chunkCount, nAll = built.chunkCount, slots = 1200, bodies = new Float32Array(slots * 8), ch = new Float32Array(nAll * 8), cen = new Float32Array(nAll * 4); for (let c = 0; c < nAll; c++) ch[c * 8 + 3] = 1;
 for (let i = 0; i < built.geo.cid.length; i++) { const c = built.geo.cid[i]; for (let k = 0; k < 3; k++) cen[c * 4 + k] += built.geo.pos[i * 3 + k]; cen[c * 4 + 3]++; }
-for (let c = 0; c < n; c++) for (let k = 0; k < 3; k++) cen[c * 4 + k] /= cen[c * 4 + 3] || 1;
+for (let c = 0; c < nAll; c++) for (let k = 0; k < 3; k++) cen[c * 4 + k] /= cen[c * 4 + 3] || 1;
 const H = built.info.height, h = c => { const x = Math.sin(c * 127.1) * 43758.5; return x - Math.floor(x); };
 const groups = new Map(); let next = 1, bars = 0;
 function pose(t) {
@@ -48,6 +48,10 @@ if (P.has('wreck')) { const r = 1.2, s = slots - 1; ch[0] = ch[0]; bodies.set([0
 if (P.has('balls')) [1000, 3000, 7800, 12000, 19000].forEach((d, i) => { const s = slots - 3 - i; bodies.set([0, 0, 0, 1, -6 + i * 2.6, 0.7, 14, 1], s * 8); world.event({ e: 'ball', id: 10 + i, slot: s, r: 0.7, kind: 'cannon', density: d }); }); world.setBodies(bodies, slots);
 if (P.has('cut')) world.event({ e: 'cut', pts: Array.from({ length: 14 }, (_, i) => [-6 + i * 0.5, 3 + Math.sin(i * 0.5) * 0.4, built.info.footprint[1] / 2 + 0.05]) });
 if (P.has('wave') || P.has('flood')) { const { fakeWave } = await import('./wave.js'); const w = fakeWave(num('wave', 1), { flood: num('flood', 0), tilt: num('tilt', 0.95), fill: num('fill', 0.6), n: P.has('wave') ? num('n', 6000) : 0, foot: built.info.footprint, bucket: P.has('wave') || P.has('tilt') }); world.setWater(w, 1); window.wave = w; }
+if (P.has('hood')) { // hood=all|id,id : wake neighbours; bite=x,y,z,r knocks a hole around that point; stir=1 wakes the street things in place
+  const L = P.get('hood') === 'all' ? built.hood.structures.map(q => q.id) : P.get('hood').split(',').filter(Boolean); const t = performance.now(); for (const id of L) world.event({ e: 'hood', id, on: true }); window.wakeMs = performance.now() - t;
+  if (P.has('bite')) { const [bx, by, bz, R] = P.get('bite').split(',').map(Number); let s = 600; for (let c = n; c < nAll; c++) { const x = cen[c * 4], y = cen[c * 4 + 1], z = cen[c * 4 + 2], d = Math.hypot(x - bx, y - by, z - bz); if (d < R) { const u = h(c), a = 1.2 + u * 2, q = [Math.sin(a / 2) * 0.6, Math.sin(a / 2) * 0.2, Math.sin(a / 2) * 0.77, Math.cos(a / 2)], cr = (u, v) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], A = cr(q, [x, y, z]).map((v, i) => v + q[3] * [x, y, z][i]), B = cr(q, A), o = [0, 1, 2].map(i => [x, y, z][i] + 2 * B[i]), T = [x + (0 - x) * 0.18 + u * 3, 0.8 + h(c + 7) * 2.4, z + (0 - z) * 0.18 + h(c + 3) * 3]; ch[c * 8] = s; bodies.set([...q, T[0] - o[0], T[1] - o[1], T[2] - o[2], 1], s++ * 8); } else ch[c * 8 + 2] = Math.max(0, 1 - (d - R) / 5); } world.setChunks(ch); }
+  if (P.has('stir')) for (const q of built.hood.things || []) bodies.set([0, 0, 0, 1, 0, 0.005, 0, 1], q.slot * 8); world.setBodies(bodies, slots); }
 const g = world.rig.goal; for (const [k, q] of [['yaw', 'yaw'], ['pitch', 'pitch'], ['dist', 'dist'], ['tx', 'x'], ['ty', 'y'], ['tz', 'z']]) if (P.has(k)) g[q] = +P.get(k) * (q === 'yaw' || q === 'pitch' ? Math.PI / 180 : 1); if (P.has('static')) Object.assign(world.rig.cur, g);
 if (P.has('close')) { const q = P.get('close').split(',').map(Number); world.closeTo(q.slice(0, 3), [q[3] || 0, 0, q[4] || 0]); if (P.has('d')) g.dist = +P.get('d'); if (P.has('yaw')) g.yaw = +P.get('yaw') * Math.PI / 180; if (P.has('pitch')) g.pitch = +P.get('pitch') * Math.PI / 180; Object.assign(world.rig.cur, g); }
 window.shot = (dt = 0.05, k = 14) => { for (let i = 0; i < k; i++) world.render(i === k - 1 ? dt : dt); return JSON.stringify({ ...world.stats, chunkTris: world._debug.chunks.tris, propTris: world._debug.props.tris, t: window.t }); };

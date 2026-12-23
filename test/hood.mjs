@@ -1,0 +1,9 @@
+// cost of the sleeping neighbourhood, then a tower dropped on it
+import {Sim,ready} from '../src/sim/sim.js';await ready();const [,,b='spire',mode='fall',q='med',secs='22']=process.argv;let t=performance.now();const m=new Sim(b,1,q);const init=performance.now()-t;const m0=(()=>{const t=performance.now();const s=new Sim(b,1,q,false);return performance.now()-t;})();
+console.log(b,'init',init|0,'without',m0|0,'chunks',m.S.n,'hood',m.hood.map(h=>h.last-h.first+1).join(),'things',m.B.hood.things.length,'sn',m.sn.length);
+m.touched=true;t=performance.now();for(let i=0;i<120;i++){m.still=false;m.step();m.frame();}console.log('idle ms',((performance.now()-t)/120).toFixed(2),'on',m.hood.filter(h=>h.on).length,'awake',m.awake,'standing',m.standing);
+if(mode==='fall'){const cols=m.plan.el.filter(e=>e.floor<1&&e.type!=='wall').sort((a,b)=>(a.c[0]-b.c[0])*(+process.argv[7]||1));for(const e of cols.slice(0,Math.ceil(cols.length*(+process.argv[6]||.55))))for(const i of[...m.sn])if(m.eid[i]===e.id)m.knock(i,'cut');m.still=false;m.rested=0;m.calmT=0;}
+if(mode==='house'){m.cmd({c:'c4',o:[0,3,0].map((v,k)=>[-20,2,1][k]),d:[-1,0,0],size:1,g:1});m.cmd({c:'c4',o:[-20,2,4],d:[-1,0,0],size:1,g:1});m.cmd({c:'c4',o:[-20,2,-3],d:[-1,0,0],size:1,g:1});console.log('charges',m.c4.length,m.c4.map(c=>m.nbOf(c.cid)));m.cmd({c:'boom'});}
+if(mode==='gas'){m.cmd({c:'cannon',o:[20,6,-10],d:[1,-.12,0],speed:80,density:7800,radius:.7});}
+const ev={};let mx=0;const t0=performance.now();for(let i=1;i<=secs*60&&performance.now()-t0<42000;i++){const t=performance.now();m.step();const f=m.frame();mx=Math.max(mx,performance.now()-t);for(const e of f.events)ev[e.e]=(ev[e.e]||0)+1;if(i%180===0)console.log((i/60)+'s ms',((performance.now()-t0)/i).toFixed(1),'awake',m.awake,'stand',m.standing.toFixed(2),JSON.stringify(f.stats.hood),'on',m.hood.filter(h=>h.on).map(h=>h.id+':'+h.left.toFixed(2)).join(' '),'nodes',m.S.n);}
+console.log('max',mx|0,'still',m.still,JSON.stringify(ev));

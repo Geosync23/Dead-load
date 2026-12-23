@@ -5,6 +5,7 @@ import { U } from './materials/glsl.js';
 import { makeChunkMaterial, makeChunkDepth } from './materials/chunkMaterial.js';
 import { makeXray } from './materials/xrayMaterial.js';
 import { createCover } from './cover.js';
+import { HOOD } from '../shared/hood.js';
 
 const MAX_IDX = MAX_VERTS * 2;
 const BIG = new THREE.Sphere(new THREE.Vector3(), 1e5);
@@ -45,7 +46,11 @@ export function createChunks(scene) {
   ghost.renderOrder = 5;
   scene.add(mesh, solid, ghost);
 
-  let nv = 0, ni = 0, nc = 0, floors = [0], cols = [];
+  let nv = 0, ni = 0, nc = 0, floors = [0], cols = [], hood = null; const asleep = new Uint8Array(HOOD.structures.length), hoodAlive = new Float32Array(MAX_CHUNKS);
+  /** which neighbour a piece belongs to, -1 for the target */
+  const nbOf = (x, y, z) => { if (!hood || (Math.abs(x) < 30 && Math.abs(z) < 30)) return -1; for (let k = 0; k < asleep.length; k++) { const b = HOOD.structures[k].box; if (x > b[0] && x < b[3] && z > b[2] && z < b[5] && y < b[4] + 0.6) return k; } return -1; };
+  /** sleeping neighbours are hidden behind their facade: the simulation's alive flag waits until they wake */
+  function hush() { if (hood) for (let k = 0; k < asleep.length; k++) if (asleep[k]) { const s = hood.structures[k]; for (let c = s.first; c <= s.last; c++) { hoodAlive[c] = chunks[c * 8 + 3]; chunks[c * 8 + 3] = 0; } } }
   const lo = new Float32Array(MAX_CHUNKS * 3), hi = new Float32Array(MAX_CHUNKS * 3), struct = new Uint8Array(MAX_CHUNKS);
 
   function resetBodies() {
@@ -69,7 +74,7 @@ export function createChunks(scene) {
       }
     }
     // classify chunks (0 slab/beam, 1 column, 2 wall, 3 misc) and find their storey, for shading and the x-ray flow
-    const kind = new Uint8Array(last + 1), core = new Int32Array(last + 1);   // core: exposed-concrete vertices minus finished ones
+    const kind = new Uint8Array(last + 1), nb = new Int8Array(last + 1).fill(-1), core = new Int32Array(last + 1);   // core: exposed-concrete vertices minus finished ones
     for (let i = 0; i < n; i++) { const m = g.mat[i]; if (m === 5) core[g.cid[i]]++; else if (m && (m < 7 || m === 11)) core[g.cid[i]]--; }
     for (let c = first; c <= last; c++) {
       if (lo[c * 3] > 1e8) continue;
@@ -82,12 +87,14 @@ export function createChunks(scene) {
       else if (Math.min(w, d) < 0.55) k = 2;
       if (k > 1 && core[c] > 0) k = 1;                       // shear cores and the chimney shell are primary structure: solid in the x-ray
       kind[c] = k;
-      let f = 0; while (f + 1 < floors.length && floors[f + 1] <= y + 0.12) f++;
-      const base = floors[f], hs = f + 1 < floors.length ? floors[f + 1] - base : (f ? base - floors[f - 1] : 3.2);
-      meta[c * 4] = base; meta[c * 4 + 1] = hs; meta[c * 4 + 2] = k; meta[c * 4 + 3] = y;
+      nb[c] = nbOf(x, y, z); if (nb[c] >= 0) { const b = HOOD.structures[nb[c]].box; kind[c] = k = h < 0.75 && Math.max(w, d) > h * 1.3 ? 0 : x - b[0] < 1 || b[3] - x < 1 || z - b[2] < 1 || b[5] - z < 1 ? 1 : 2; }   // houses carry their load in the outer walls
+      const fl = nb[c] < 0 ? floors : HOOD.structures[nb[c]].floors;
+      let f = 0; while (f + 1 < fl.length && fl[f + 1] <= y + 0.12) f++;
+      const base = fl[f], hs = f + 1 < fl.length ? fl[f + 1] - base : (f ? base - fl[f - 1] : 3.2);
+      meta[c * 4] = base; meta[c * 4 + 1] = hs; meta[c * 4 + 2] = nb[c] < 0 ? k : 100 + nb[c]; meta[c * 4 + 3] = y;
     }
     if (first_) {
-      const flat = []; for (let c = first; c <= last; c++) if (kind[c] === 0 && lo[c * 3] < 1e8) flat.push([lo[c * 3], lo[c * 3 + 1], lo[c * 3 + 2], hi[c * 3], hi[c * 3 + 1], hi[c * 3 + 2]]);
+      const flat = []; for (let c = first; c <= last; c++) if (kind[c] === 0 && nb[c] < 0 && lo[c * 3] < 1e8) flat.push([lo[c * 3], lo[c * 3 + 1], lo[c * 3 + 2], hi[c * 3], hi[c * 3 + 1], hi[c * 3 + 2]]);
       cover.build(floors, flat);
     }
     // spatial hash of axis aligned pieces, to find faces that touch another piece
@@ -107,7 +114,8 @@ export function createChunks(scene) {
     for (let i = 0; i < n; i++) {
       const v = nv + i, x = g.pos[i * 3], z = g.pos[i * 3 + 2]; let best = 1e4;
       for (const q of cols) { const dx = q[0] - x, dz = q[1] - z, d = dx * dx + dz * dz; if (d < best) best = d; }
-      cid.array[v * 4] = g.cid[i]; cid.array[v * 4 + 2] = cover.at(x, g.pos[i * 3 + 1], z) * 1000;
+      cid.array[v * 4] = g.cid[i]; const nk = nb[g.cid[i]]; let cv; if (nk < 0) cv = cover.at(x, g.pos[i * 3 + 1], z); else { const b = HOOD.structures[nk].box; cv = 0.85 * Math.min(1, Math.max(0, Math.min(x - b[0], b[3] - x, z - b[2], b[5] - z) / 2.2)) * (g.pos[i * 3 + 1] < b[4] - 0.05 ? 1 : 0); }
+      cid.array[v * 4 + 2] = cv * 1000;
       cid.array[v * 4 + 1] = kind[g.cid[i]] * 16384 + Math.min(16383, Math.sqrt(best) * 100);
     }
     // cutaway width per piece: floors, roofs, balconies cut narrow, everything upright cuts wide (mirrored by hidden() in sim.js).
@@ -129,15 +137,17 @@ export function createChunks(scene) {
   return {
     mesh, solid, ghost, bodies, chunks, meta,
     get verts() { return nv; }, get tris() { return ni / 3; }, get count() { return nc; },
+    lo, hi,
+    wakeHood(k) { if (!asleep[k]) return; asleep[k] = 0; const s = hood.structures[k]; for (let c = s.first; c <= s.last; c++) chunks[c * 8 + 3] = hoodAlive[c]; chunkTex.clearUpdateRanges(); chunkTex.needsUpdate = true; },
     load(built) {
-      nv = ni = nc = 0;
+      nv = ni = nc = 0; hood = built.hood?.structures?.length === asleep.length ? built.hood : null; asleep.fill(hood ? 1 : 0);
       floors = built.floorsY?.length ? [...built.floorsY].sort((a, b) => a - b) : [0];
       const seen = new Set(); cols = [];
       for (const c of built.columns || []) { const k = c.p[0].toFixed(1) + ',' + c.p[2].toFixed(1); if (!seen.has(k)) { seen.add(k); cols.push([c.p[0], c.p[2]]); } }
       if (cols.length < 3) solid.material.uniforms.uWallSolid.value = ghost.material.uniforms.uWallSolid.value = 1;
       else solid.material.uniforms.uWallSolid.value = ghost.material.uniforms.uWallSolid.value = 0;
       resetBodies(); chunks.fill(0);
-      for (let i = 0; i < built.chunkCount; i++) chunks[i * 8 + 3] = 1;
+      for (let i = 0; i < built.chunkCount; i++) chunks[i * 8 + 3] = 1; hush();
       chunkTex.clearUpdateRanges(); chunkTex.needsUpdate = true;
       append(built.geo, true, built.narrow);
       if (!cols.length) for (let i = 0; i < nv; i++) cid.array[i * 4 + 1] = (cid.array[i * 4 + 1] & 0xC000) + 200;
@@ -156,7 +166,7 @@ export function createChunks(scene) {
       return best < 1e8 ? best : null;
     },
     setBodies(src, slots) { bodies.set(slots * 8 < src.length ? src.subarray(0, slots * 8) : src); touch(bodyTex, slots * 2); },
-    setChunks(src) { chunks.set(src.length > chunks.length ? src.subarray(0, chunks.length) : src); touch(chunkTex, src.length / 4); },
+    setChunks(src) { chunks.set(src.length > chunks.length ? src.subarray(0, chunks.length) : src); hush(); touch(chunkTex, src.length / 4); },
     /** xray: 0 off, 1 on, between = scan sweep running */
     setPasses(x) { mesh.visible = x < 1; solid.visible = ghost.visible = x > 0; },
   };

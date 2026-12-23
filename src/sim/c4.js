@@ -33,7 +33,7 @@ export class Planner{
   /** resolve a tap to a list of {cid,p,n} */
   targets(m){
     const M=this.m,h=M.cast(m.o,norm(m.d),400,true,true);if(!h||h.node<=0)return null;const rp=M.toChunk(h.node,h.p),q=M.slots[h.slot].q,rn=norm(irot(q,h.n)),hit={cid:h.node,p:rp,n:rn};
-    if(h.slot)return[hit]; // on rubble a charge is just a charge
+    if(h.slot||M.els[M.eid[h.node]].nb)return[hit]; // on rubble a charge is just a charge
     const spread=m.spread||'one',E=M.els[M.eid[h.node]],f0=this.floorOf(rp[1]),rel=rp[1]-(this.lv[f0]||0);let base=[];
     const side=Math.abs(rn[1])>.7?null:rn;let[a,b,c,d]=this.box,cx=(a+b)/2,cz=(c+d)/2;if(E.type==='shell'){const o=this.shell||(this.shell=this.shellC());[cx,cz]=o;a=c=-1;b=d=1;}
     const sym=list=>{for(const[t,fx,fz]of list){let p=[rp[0]-cx,rp[1],rp[2]-cz],n=rn.slice();if(t){const k=(d-c)/Math.max(b-a,.1);p=[p[2]/k,p[1],p[0]*k];n=norm([n[2],n[1],n[0]]);}p[0]*=fx;p[2]*=fz;n[0]*=fx;n[2]*=fz;p[0]+=cx;p[2]+=cz;base.push({p,n});}};

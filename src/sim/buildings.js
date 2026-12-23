@@ -1,4 +1,5 @@
 // Building definitions. Each returns structural elements (convex solids + fracture density), glass, decor and furniture.
+import {buildHood} from './neighbours.js';
 import {MAT} from './const.js';
 import {box,hexa,voronoi,massProps,GeoWriter,rng} from './geom.js';
 const {EXT,INT,FLOOR,ROOF,CORE,ACC,FRAME,RAIL,WOOD,SIGN,BRICK}=MAT;
@@ -13,12 +14,17 @@ export const BUILDINGS=[
  {id:'stack',name:'Mill Stack',floors:1,height:46,tag:'Chimney',blurb:'A tapered concrete chimney beside its boiler house. The classic topple.'},
  {id:'twins',name:'The Tandem',floors:14,height:45,tag:'Linked',blurb:'Two slim towers holding hands across a sky bridge. Drop one and see what it does to the other.'},
  {id:'gate',name:'The Gate',floors:10,height:33,tag:'Arch',blurb:'Offices wrapped around a hole. Everything over the void rides on two legs.'},
+ {id:'spire',name:'The Spire',floors:26,height:85,tag:'Tallest',blurb:'Twenty-six floors on a footprint you could park a truck in. The skyline is holding its breath.'},
+ {id:'loop',name:'The Loop',floors:12,height:39,tag:'Ring',blurb:'Two towers bent into one: joined at the foot, joined again in mid-air. Cut it anywhere and watch where the load runs.'},
+ {id:'logs',name:'Crosswise',floors:9,height:29,tag:'Stacked',blurb:'Six long blocks piled up like firewood. Each one is somebody else\'s foundation.'},
+ {id:'crooked',name:'Crooked Tom',floors:11,height:36,tag:'Leaning',blurb:'The plans were fine. Tom read them at an angle. It stands, and that is the nicest thing you can say about it.'},
+ {id:'topheavy',name:'Top Heavy',floors:8,height:27,tag:'Upside down',blurb:'A pyramid somebody unpacked the wrong way up.'},
  {id:'garage',name:'Level Five',floors:5,height:16,tag:'Open deck',blurb:'Parking decks, no walls, plenty of cars. Slabs this bare love to pancake.'},
  {id:'cooling',name:'Number Two',floors:1,height:36,tag:'Shell',blurb:'A cooling tower: huge, hollow and only as thick as your forearm is long.'},
  {id:'viaduct',name:'Old Viaduct',floors:1,height:11,tag:'Bridge',blurb:'Four piers, three spans, morning traffic. Take a pier and the road remembers gravity.'},
 ];
 const PAL={corner:{ext:0xb5684a,acc:0x2f5d62,int:0xece3d2},court:{ext:0xe3d6bd,acc:0xd9784a,int:0xf0e8da},stilts:{ext:0xd8dcd6,acc:0x3d7a78,int:0xf1ece2},
- exchange:{ext:0xc9c4b8,acc:0x2c4a5e,int:0xf2efe8},needle:{ext:0xdcc7ae,acc:0xa8432f,int:0xefe6d8},twins:{ext:0xe6dccb,acc:0x2d6f7e,int:0xf1eadd},gate:{ext:0xe9e4da,acc:0xb8862f,int:0xf3efe6},garage:{ext:0xcfc9bd,acc:0xd8a02a,int:0xe2ddd2},cooling:{ext:0xc9c2b5,acc:0xb5472f,int:0xd8d2c5},viaduct:{ext:0xbdb6a8,acc:0x4b7a58,int:0xcfc8ba},
+ exchange:{ext:0xc9c4b8,acc:0x2c4a5e,int:0xf2efe8},needle:{ext:0xdcc7ae,acc:0xa8432f,int:0xefe6d8},twins:{ext:0xe6dccb,acc:0x2d6f7e,int:0xf1eadd},gate:{ext:0xe9e4da,acc:0xb8862f,int:0xf3efe6},spire:{ext:0xe2d4bb,acc:0x3e6b5c,int:0xf0e8da},loop:{ext:0xd3d6d2,acc:0x27536b,int:0xf1eee6},logs:{ext:0xe6dfd0,acc:0xc46a3a,int:0xf2ebdf},crooked:{ext:0xc98d6b,acc:0x35606a,int:0xeee3d2},topheavy:{ext:0xdad2c4,acc:0x8a3f35,int:0xf0e9dc},garage:{ext:0xcfc9bd,acc:0xd8a02a,int:0xe2ddd2},cooling:{ext:0xc9c2b5,acc:0xb5472f,int:0xd8d2c5},viaduct:{ext:0xbdb6a8,acc:0x4b7a58,int:0xcfc8ba},
  stack:{ext:0xc7b9a6,acc:0xc4452c,int:0xd9d2c4}};
 
 class Kit{
@@ -86,6 +92,18 @@ class Kit{
     if(kind==='bath'){this.prop('bath',cx,y,z0+.55,0);}
     if(kind==='office'){const k=Math.max(1,Math.floor(w/2.6));for(let i=0;i<k;i++){const x=x0+(i+.5)*w/k;this.prop('desk',x,y,cz,r()<.5?0:Math.PI);this.prop('chair',x,y,cz+(r()<.5?.85:-.85),0);}if(r()<.5)this.prop(r()<.5?'plant':'shelf',x1-.7,y,z1-.5,Math.PI);}
   }
+  /** one storey of a rectangular block: columns, four sides, plate on top. sides: [x0,x1,z0,z1] each 'win' curtain glazing, 'wall' panels, 'beam' solid and load bearing, 0 open */
+  storey(x0,z0,x1,z1,y,h,f,o){const c=o.c||.5,t=o.t||.22,y1=y+h-t,cs=o.cols,cell=o.cell||1.8;
+    for(const[x,z]of cs)this.col(x,z,y,y1,c,c,{floor:f,mats:{all:o.colMat??EXT}});
+    const side=(ax,at,a,b,out,kind)=>{if(!kind)return;const on=cs.map(p=>ax===0?p:[p[1],p[0]]).filter(p=>Math.abs(p[1]-at)<.75&&p[0]>a-.1&&p[0]<b+.1).map(p=>p[0]).sort((p,q)=>p-q),e=[a,...on,b],w=at-out*.1;
+      for(let i=0;i+1<e.length;i++){const p=e[i]+(i||on.includes(e[0])?c/2:0),q=e[i+1]-(i+2<e.length?c/2:0);if(q-p<.35)continue;const L=q-p;
+        if(kind==='win'&&L>1.1)this.window(ax,w,p,q,y+.02,y1,ax===0?[0,0,out]:[out,0,0],{div:1.5,rows:2,split:.3});
+        else{const beam=kind==='beam',n=L<1.6?0:Math.max(1,Math.round(L/3.2)),open=[];for(let k=0;k<n;k++){const u=p+(k+.18)*L/n,v=p+(k+.82)*L/n;open.push({a:u,b:v,y0:beam?1.0:.85,y1:beam?2.1:Math.min(2.5,h-.6),div:1.5});}
+          this.wall(ax,w,p,q,y,y1,beam?.26:.18,{floor:f,out,cell:beam?1.6:cell,m:o.wallMat,open,...(beam?{type:'bridge',e:{stiff:1}}:{e:light})});}}};
+    const S=o.sides||['wall','wall','win','win'];side(1,x0,z0+.2,z1-.2,-1,S[0]);side(1,x1,z0+.2,z1-.2,1,S[1]);side(0,z0,x0,x1,-1,S[2]);side(0,z1,x0,x1,1,S[3]);
+    if(o.plate!==false)this.slab(x0,z0,x1,z1,y+h,t,{caps:cs,floor:f+1,t:o.roof?ROOF:FLOOR,cell:o.slabCell||1.75,...(o.slab||{})});}
+  core(cx,cz,w,d,y,y1,f,t=.24,cell=1.8){for(const z of[-1,1])this.wall(0,cz+z*(d/2-t/2),cx-w/2,cx+w/2,y,y1,t,{floor:f,m:CORE,edge:CORE,type:'core',cell,...(z>0&&w>1.9?{open:[{a:cx-.5,b:cx+.5,y0:0,y1:2.2,void:true}]}:{})});
+    for(const x of[-1,1])this.wall(1,cx+x*(w/2-t/2),cz-d/2+t,cz+d/2-t,y,y1,t,{floor:f,m:CORE,edge:CORE,type:'core',cell});}
   parapet(x0,z0,x1,z1,y,h,t,m=EXT,o={}){const e={stiff:.5,...(o.e||{})},q={floor:99,m,e,type:'parapet',cell:1.7,edge:m};
     this.wall(0,z0+t/2,x0,x1,y,y+h,t,{...q,out:-1});this.wall(0,z1-t/2,x0,x1,y,y+h,t,{...q,out:1});
     this.wall(1,x0+t/2,z0+t,z1-t,y,y+h,t,{...q,out:-1});this.wall(1,x1-t/2,z0+t,z1-t,y,y+h,t,{...q,out:1});}
@@ -94,6 +112,69 @@ const lin=(a,b,n)=>Array.from({length:n},(_,i)=>a+(b-a)*i/(n-1));
 const light={stiff:.12,rho:1500,rebar:false,infill:true};
 
 const MAKE={
+spire(k){
+  const C=3.05,cols=[];for(const x of[-C,0,C])for(const z of[-C,0,C])if(x||z)cols.push([x,z]);let y=BASE;const N=26;
+  for(let f=0;f<N;f++){const h=f?3.1:4.8,tier=f<9?0:f<18?1:2,W=[5.1,4.4,3.7][tier],next=f+1<9?5.1:f+1<18?4.4:3.7,s=.2;k.floorsY.push(y);
+    k.core(0,0,2.5,2.3,y,y+h-s,f,.2,2.1);const glaz=f===0||f%9===8;
+    k.storey(-W,-W,W,W,y,h,f,{cols,c:.66-.013*f,t:s,cell:2.3,slabCell:2.05,roof:f===N-1,sides:glaz?['win','win','win','win']:(f%2?['wall','wall','wall','wall']:['wall','wall','win','win']),wallMat:f%6===4?ACC:undefined});
+    k.room(['office','living','bed'][f%3],-W+.5,1.5,W-.5,W-.4,y);if(f%3===1)k.room('kitchen',-W+.5,-W+.4,W-.5,-1.4,y);
+    y+=h;if(next<W&&f<N-1){for(const q of[-1,1]){k.boxDecor(ACC,0,q*(W-.12),-W,W,y,y+.7,.16);k.boxDecor(ACC,1,q*(W-.12),-W+.2,W-.2,y,y+.7,.16);}}}
+  k.floorsY.push(y);k.parapet(-3.7,-3.7,3.7,3.7,y,1.1,.2,ACC);for(const x of[-1,1])k.wall(1,x*1.35,-1.35,1.35,y,y+3.2,.24,{floor:N,m:EXT,out:x,edge:EXT,type:'core',cell:1.7});for(const z of[-1,1])k.wall(0,z*1.23,-1.23,1.23,y,y+3.2,.24,{floor:N,m:EXT,out:z,edge:EXT,type:'core',cell:1.7});
+  k.slab(-1.6,-1.6,1.6,1.6,y+3.44,.24,{floor:N+1,t:ROOF,side:ACC,cell:1.6});k.prop('antenna',0,y+3.44,0);k.prop('ac',2.4,y,2.4);k.prop('vent',-2.6,y,2.5);
+},
+loop(k){
+  // tower A stands back left, tower B front right; a foot runs round one corner, the bridge storeys round the opposite one, in the air
+  const H=3.1,s=.24,a0=-11.2,a1=-4.8,b0=4.8,b1=11.2,z0=-8.2,z1=-1.8,w0=1.8,w1=8.2,q=.45;let y=BASE;const N=12,T=9;
+  const grid=(xs,zs)=>xs.flatMap(x=>zs.map(z=>[x,z])),A=grid([a0+q,a1-q],[z0+q,z1-q]),B=grid([b0+q,b1-q],[w0+q,w1-q]);
+  for(let f=0;f<N;f++){k.floorsY.push(y);const h=f?H:4.2,top=y+h-s,c=.74-.025*f,o={c,t:s,roof:f===N-1,slabCell:1.8};
+    k.core((a0+a1)/2,(z0+z1)/2,2.6,2.6,y,top,f,.26);k.core((b0+b1)/2,(w0+w1)/2,2.6,2.6,y,top,f,.26);
+    const foot=f<2,high=f>=T,kd=high?'beam':'wall';
+    k.storey(a0,z0,a1,z1,y,h,f,{...o,cols:A,sides:[kd,high?0:'wall',high?'beam':'win',foot?0:high?'beam':'win'],wallMat:f%4===2?ACC:undefined});
+    k.storey(b0,w0,b1,w1,y,h,f,{...o,cols:B,sides:[foot?0:high?'beam':'wall',kd,high?0:'win',high?'beam':'win'],wallMat:f%4===2?ACC:undefined});
+    if(foot){ // back-left tower to the front-left corner, then along the front to tower B
+      k.storey(a0,z1,a1,w1,y,h,f,{...o,roof:f===1,cols:grid([a0+q,a1-q],[w0+q,w1-q]),sides:['wall',0,0,'win']});
+      k.storey(a1,w0,b0,w1,y,h,f,{...o,roof:f===1,cols:grid([0],[w0+q,w1-q]),sides:[0,0,'win','win']});k.room('office',-4,2.6,4,7.6,y);}
+    if(high){ // over the void: along the back, then round the corner to tower B
+      k.storey(a1,z0,b0,z1,y,h,f,{...o,cols:grid([0],[z0+q,z1-q]),sides:[0,0,'beam','beam']});
+      k.storey(b0,z0,b1,z1,y,h,f,{...o,cols:grid([b0+q,b1-q],[z0+q,z1-q]),sides:[0,'beam','beam',0]});
+      k.storey(b0,z1,b1,w0,y,h,f,{...o,cols:[],sides:['beam','beam',0,0]});if(f===T||f===T+1)k.room('office',-4,-7.4,4,-2.6,y);}
+    if(f%2)k.room('office',a0+.8,z0+.6,a1-.8,z0+2.3,y);else k.room('living',b0+.8,w1-2.4,b1-.8,w1-.6,y);
+    y+=h;
+    if(f===T-1){for(const[x0,q0,x1,q1]of[[a1,z0,b0,z1],[b0,z0,b1,z1],[b0,z1,b1,w0]])k.slab(x0,q0,x1,q1,y,.34,{floor:f+1,cell:1.7,side:ACC});}}
+  k.floorsY.push(y);for(const[ax,at,p,r,o]of[[0,z0+.1,a0,b1,-1],[1,b1-.1,z0+.2,w1,1],[1,a0+.1,z0+.2,z1,-1],[0,w1-.1,b0,b1-.2,1]])k.wall(ax,at,p,r,y,y+.9,.2,{floor:99,type:'parapet',m:ACC,edge:ACC,out:o,e:{stiff:.5},cell:1.9});
+  k.prop('tank',b0+3,y,5);k.prop('ac',a0+2,y,-6.5);k.prop('solar',-1,y,-5);k.prop('solar',1.6,y,-5);k.prop('dish',8,y,-6.4);k.prop('antenna',-7,y,-3);
+},
+logs(k){
+  const Hf=2.95,s=.22,P=[5.35,11.65],W0=4.7,W1=12.3,L=13.4;let y=BASE;
+  for(let l=0;l<3;l++){const alongX=l%2===0;
+    if(l){for(const q of[-1,1]){const a=q<0?-W1:W0,b=q<0?-W0:W1;if(alongX)k.slab(-L,a,L,b,y+.26,.26,{floor:l*3,cell:1.85,side:ACC});else k.slab(a,-L,b,L,y+.26,.26,{floor:l*3,cell:1.85,side:ACC});}y+=.26;}
+    for(let f=0;f<3;f++){const F=l*3+f,h=!l&&!f?3.7:Hf;k.floorsY.push(y);
+      for(const q of[-1,1]){const lo=q<0?-W1:W0,hi=q<0?-W0:W1,across=P.map(v=>v*q),along=[-P[1],-P[0],0,P[0],P[1]],cols=along.flatMap(u=>across.map(v=>alongX?[u,v]:[v,u])),long=l===0&&f===0?'win':f===1?'wall':'win',e='wall';
+        const m=f===1?ACC:undefined;if(alongX){k.storey(-L,lo,L,hi,y,h,F,{cols,c:.62-.02*F,t:s,cell:2.2,slabCell:1.9,roof:f===2,wallMat:m,sides:[e,e,long,long]});k.room(['living','office','bed'][(F+(q>0))%3],-10.8,lo+1.2,-6,hi-1.2,y);k.room('living',1,lo+1.2,5,hi-1.2,y);}
+        else{k.storey(lo,-L,hi,L,y,h,F,{cols,c:.62-.02*F,t:s,cell:2.2,slabCell:1.9,roof:f===2,wallMat:m,sides:[long,long,e,e]});k.room(['kitchen','office','bed'][(F+(q>0))%3],lo+1.2,-4.6,hi-1.2,-.8,y);}}
+      y+=h;}}
+  k.floorsY.push(y);for(const q of[-1,1]){k.prop('ac',q*9,y,q*8);k.prop('solar',-3,y,q*8);k.prop('solar',0,y,q*8);k.prop('vent',q*5,y,-q*8.5);}k.prop('tank',9,y,-8);
+},
+crooked(k){
+  const W=3.7,D=3.6,N=11,H=3.05;let y=BASE;const off=f=>.30*f+.012*f*f;
+  for(let f=0;f<N;f++){k.floorsY.push(y);const h=f?H:3.9,x=off(f)-1.9,n=off(f+1)-1.9,s=.24,c=.6-.018*f,y1=y+h-s,cols=[-1,1].flatMap(i=>[-1,0,1].map(j=>[x+i*(W-.45),j*(D-.45)]));
+    k.storey(x-W,-D,x+W,D,y,h,f,{cols,c,t:s,plate:false,cell:1.9,wallMat:f%3===2?ACC:undefined,sides:f%2?['wall','wall','win','win']:['win','wall','wall','win']});
+    if(f<8)k.wall(0,.2,x-1.2,x+1.2,y,y1,.2,{floor:f,m:CORE,edge:CORE,type:'core',cell:1.8});
+    k.room(['living','bed','kitchen'][f%3],x-3.1,.7,x+3.1,3.2,y);y+=h;
+    k.slab(Math.min(x,n)-W,-D,Math.max(x,n)+W-(f===N-1?n-x:0),D,y,s,{caps:cols,floor:f+1,t:f<N-1?FLOOR:ROOF,cell:1.6});}
+  const x=off(N-1)-1.9;k.floorsY.push(y);k.parapet(x-W,-D,x+W,D,y,.9,.2,ACC);k.prop('tank',x+1.9,y,-1.6);k.prop('ac',x+2.2,y,1.6);k.prop('dish',x-2.4,y,2);k.prop('vent',x-2,y,-2.2);
+  for(const[i,h]of[[0,2.6],[1,1.7]])k.boxDecor(WOOD,1,off(0)-1.9+W+.5+i*.55,-1.8+i*.4,-1.5+i*.4,BASE,BASE+h,.22); // somebody propped it up with timber, once
+},
+topheavy(k){
+  const N=8,H=3.15,s=.26;let y=BASE;const hx=f=>4.3+1.05*f,hz=f=>3.7+.62*f,ring=[-3.3,0,3.3].flatMap(x=>[-2.8,2.8].map(z=>[x,z]));
+  for(let f=0;f<N;f++){k.floorsY.push(y);const h=f?H:4.1,X=hx(f),Z=hz(f),c=.78-.03*f,out=[];
+    if(f>1){const ex=hx(f-1)-.5,ez=hz(f-1)-.45;for(const x of[-ex,0,ex])for(const z of[-ez,ez])out.push([x,z]);for(const x of[-ex,ex])out.push([x,0]);}
+    k.core(0,0,3.4,2.8,y,y+h-s,f,.3,1.8);const last=f===N-1,Xn=last?X:hx(f+1),Zn=last?Z:hz(f+1);
+    k.storey(-X,-Z,X,Z,y,h,f,{cols:[...ring,...out],c,t:s,plate:false,cell:2.1,wallMat:f%2?ACC:undefined,sides:f%2?['win','win','wall','wall']:['wall','wall','win','win']});
+    k.room('office',-X+.9,3.1,X-.9,Math.max(Z-.6,5.4),y);if(f>3)k.room('living',-X+.8,-Z+.7,-4.2,-3.2,y);
+    y+=h;k.slab(-Xn,-Zn,Xn,Zn,y,s,{caps:[...ring,...out],floor:f+1,t:last?ROOF:FLOOR,cell:1.95,side:f%2?EXT:ACC});}
+  k.floorsY.push(y);const X=hx(N-1),Z=hz(N-1);k.parapet(-X,-Z,X,Z,y,.95,.2,ACC);for(const x of[-8,8])k.prop('tank',x,y,-4);for(const x of[-5,-2,1,4])k.prop('solar',x,y,4.5);k.prop('ac',5,y,-3);k.prop('ac',-5,y,-3);k.prop('antenna',0,y,-5);
+},
 twins(k){
   const H=3.1,s=.2,T=9.2,W=3.35,C=2.95;const slabY=[];
   for(const q of[-1,1]){let y=BASE;const cx=q*T,caps=[[-C,-C],[C,-C],[-C,C],[C,C]].map(([x,z])=>[cx+x,z]);
@@ -303,7 +384,7 @@ stack(k){
 };
 
 /** Generate, fracture and package. Result: contract `built` payload plus .sim (elements and chunk polys) for the simulation. */
-export function buildBuilding(id,seed=1,quality='high'){
+export function buildBuilding(id,seed=1,quality='high',hood=true){
   const q={low:.62,med:.85,high:1.1}[quality]||1,k=new Kit(seed*7919+id.length*131+id.charCodeAt(0),q),meta=BUILDINGS.find(b=>b.id===id)||BUILDINGS[0];
   MAKE[meta.id](k);
   const chunks=[],w=new GeoWriter();
@@ -322,9 +403,9 @@ export function buildBuilding(id,seed=1,quality='high'){
   for(const d of k.decor){const b=d.b,c=nearest([(b[0]+b[3])/2,(b[1]+b[4])/2-(b[4]-b[1]>1?(b[4]-b[1])/2:0),(b[2]+b[5])/2],true);w.poly(box(...b,{all:d.m}),c,d.m);}
   // decor that reuses a structural material id would vanish with the concrete; keep contract ids >=7 plus baked concrete trims
   const panes=k.panes.map((p,i)=>({id:i,cid:nearest([(p.c[0]+p.c[3])/2,p.c[1]-.05,(p.c[2]+p.c[5])/2],true),c:p.c,n:p.n}));
-  const geo=w.done();let mass=0;chunks.forEach((c,i)=>{if(i)mass+=c.V*k.el[c.eid].rho;});
+  let mass=0;const own=chunks.length;chunks.forEach((c,i)=>{if(i)mass+=c.V*k.el[c.eid].rho;});const nb=hood?buildHood(k.el,chunks):null;for(let i=own;i<chunks.length;i++)w.poly(chunks[i].poly,i);const geo=w.done();
   const cols=k.cols.filter(c=>c.floor<90);
-  return{type:'built',narrow:Uint8Array.from(chunks,c=>c.eid<0||/slab|roof|balcony/.test(k.el[c.eid].type)?1:0),info:{...meta,height:top,footprint:[hx-lx,hz-lz],mass,palette:PAL[meta.id],chunks:chunks.length},geo,chunkCount:chunks.length,panes,
+  return{type:'built',narrow:Uint8Array.from(chunks,c=>c.eid<0||/slab|roof|balcony/.test(k.el[c.eid].type)?1:0),info:{...meta,height:top,footprint:[hx-lx,hz-lz],mass,palette:PAL[meta.id],chunks:own},hood:nb,geo,chunkCount:chunks.length,panes,
     props:k.props.map((p,i)=>({id:i,slot:i+1,...p})),floorsY:k.floorsY,columns:cols.map(c=>({p:c.p,h:c.h,load:0})),
     sim:{chunks,elements:k.el,cols}};
 }

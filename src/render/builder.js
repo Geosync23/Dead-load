@@ -8,10 +8,12 @@ export const C = { MATTE: 0, BRICK: 1, WINDOW: 2, SHOP: 3, LEAF: 4, METAL: 5, ST
 
 export class Builder {
   constructor() {
-    this.p = []; this.n = []; this.c = []; this.uv = []; this.b = []; this.i = [];
+    this.p = []; this.n = []; this.c = []; this.uv = []; this.b = []; this.i = []; this.o = []; this.own = 0; this.g = []; this.gid = 0; this.gd = 0; this.whole = new Set();
     this.code = 0; this.rgb = [255, 255, 255]; this.ao = 1; this.bld = [0, 0, 0, 0];
     this.m = new THREE.Matrix4(); this.stack = []; this.ident = true;
   }
+  /** everything drawn inside fn is one object: it is never cut apart when a house breaks (hood.js) */
+  group(fn) { if (this.gd++ === 0) this.whole.add(++this.gid); fn(); this.gd--; return this; }
   /** set colour (sRGB hex) and material code; `v` scales brightness */
   col(hex, code = 0, v = 1) {
     tmpC.setHex(hex, THREE.LinearSRGBColorSpace);           // keep raw sRGB numbers, the shader linearises
@@ -31,7 +33,7 @@ export class Builder {
       x = X; y = Y; z = Z; nx = a / l; ny = b / l; nz = c / l;
     }
     this.p.push(x, y, z); this.n.push(Math.round(nx * 127), Math.round(ny * 127), Math.round(nz * 127), this.code);
-    this.c.push(this.rgb[0], this.rgb[1], this.rgb[2], Math.round(ao * 255)); this.uv.push(u, v); this.b.push(...this.bld);
+    this.c.push(this.rgb[0], this.rgb[1], this.rgb[2], Math.round(ao * 255)); this.uv.push(u, v); this.b.push(...this.bld); this.o.push(this.own); this.g.push(this.gid);
     return this.p.length / 3 - 1;
   }
   /** quad a,b,c,d counter clockwise seen from outside; uv optional [u0,v0,u1,v1]; aos optional per corner */
@@ -127,6 +129,9 @@ export class Builder {
     return g;
   }
 }
+
+// each top-level primitive gets its own id, so a box is recognised as one object later on
+for (const k of ['quad', 'tri', 'box', 'rbox', 'cyl', 'rod', 'beam', 'blob']) { const f = Builder.prototype[k]; Builder.prototype[k] = function (...a) { if (this.gd++ === 0) this.gid++; f.apply(this, a); this.gd--; return this; }; }
 
 const icoCache = [];
 function ico(detail) {

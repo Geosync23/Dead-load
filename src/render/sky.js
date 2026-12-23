@@ -28,7 +28,7 @@ export function createSky(renderer, scene) {
   const bounce = new THREE.HemisphereLight(0x8fb6f5, 0xb8917a, 0.42); scene.add(bounce);
 
   /** fit the ortho shadow frustum to the standing building and its immediate rubble field */
-  function fitShadow(height, foot, size, extra = null) {   // extra: [x, z, radius, height] of something large outside the plot (the bucket)
+  function fitShadow(height, foot, size, extra = null, boxes = []) {   // extra: [x, z, radius, height] of something large outside the plot (the bucket); boxes: [x0, z0, x1, z1, height] of awake neighbours
     const cam = sun.shadow.camera, H = height + 4, R = Math.max(foot[0], foot[1]) / 2 + 9;
     sun.target.position.set(0, H * 0.46, 0); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 150);
     sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
@@ -36,21 +36,23 @@ export function createSky(renderer, scene) {
     let x = 0, y0 = 1e9, y1 = -1e9;
     for (const a of [-R, R]) for (const b of [-R, R]) for (const h of [0, H]) { const q = h ? 0.72 : 1; v.set(a * q, h, b * q).applyMatrix4(m); x = Math.max(x, Math.abs(v.x)); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
     if (extra) for (const a of [-1, 1]) for (const b of [-1, 1]) for (const h of [0, extra[3]]) { v.set(extra[0] + a * extra[2] * 1.3, h, extra[1] + b * extra[2] * 1.3).applyMatrix4(m); x = Math.max(x, Math.abs(v.x)); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+    for (const q of boxes) for (const a of [q[0], q[2]]) for (const b of [q[1], q[3]]) for (const h of [0, q[4]]) { v.set(a, h, b).applyMatrix4(m); x = Math.max(x, Math.abs(v.x)); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
     cam.left = -x; cam.right = x; cam.bottom = y0; cam.top = y1; cam.near = 20; cam.far = 420; cam.updateProjectionMatrix();
     if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.depthTexture?.dispose(); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     sun.shadow.needsUpdate = true;
   }
 
-  /** render the scenery into its own depth map, exactly once */
+  /** render the scenery into its own depth map: once at start, and again when part of the neighbourhood wakes up. Returns the function that repeats it */
   function bakeCityShadow(meshes, size = 2048) {
     const cam = new THREE.OrthographicCamera(-125, 125, 95, -95, 10, 700); cam.position.copy(SUN_DIR).multiplyScalar(320); cam.lookAt(0, 0, 0); cam.updateMatrixWorld();
     const rtS = new THREE.WebGLRenderTarget(size, size, { generateMipmaps: false }); const dt = rtS.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
     dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter;
     const s = new THREE.Scene(), mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
-    const parents = meshes.map(m => m.parent); for (const m of meshes) { const c = new THREE.Mesh(m.geometry, mat); c.frustumCulled = false; s.add(c); }
-    renderer.setRenderTarget(rtS); renderer.clear(); renderer.render(s, cam); renderer.setRenderTarget(null); void parents; mat.dispose();
+    for (const m of meshes) { const c = new THREE.Mesh(m.geometry, mat); c.frustumCulled = false; s.add(c); }
+    const bake = () => { const au = renderer.shadowMap.autoUpdate, ac = renderer.autoClear; renderer.shadowMap.autoUpdate = false; renderer.autoClear = true; renderer.setRenderTarget(rtS); renderer.clear(); renderer.render(s, cam); renderer.setRenderTarget(null); renderer.shadowMap.autoUpdate = au; renderer.autoClear = ac; }; bake();
     U.uCityShadow.value = dt;
     U.uCityShadowM.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+    return bake;
   }
   return { dome, sun, bounce, fitShadow, bakeCityShadow };
 }

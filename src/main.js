@@ -56,8 +56,8 @@ function blend(){
 }
 // tell the simulation what the close-up cutaway hides, so a tap lands on what is visible
 let lookKey='';
-function look(){const k=U.uClose.value,c=world.three.camera.position,p=U.uPivot.value;const key=k<.1?'':[k,c.x,c.y,c.z,p.x,p.y,p.z].map(v=>v.toFixed(2)).join();if(key===lookKey)return;lookKey=key;host.send({c:'view',k,o:[c.x,c.y,c.z],p:[p.x,p.y,p.z]});}
-function start(id,extra){lookKey='';if(!extra)session?.reset();building=id;store.set('deadload.building',id);token++;ready=false;ui.loading(.6,'Pouring concrete');host.send({c:'init',building:id,seed:1,quality,token,...extra});}
+function look(){const k=U.uClose.value,c=world.three.camera.position,p=U.uPivot.value;const sunk=[];(U.uSink?.value||[]).forEach((v,i)=>{if(v>1.5)sunk.push(i);});const key=(k<.1?'':[k,c.x,c.y,c.z,p.x,p.y,p.z].map(v=>v.toFixed(2)).join())+'|'+sunk;if(key===lookKey)return;lookKey=key;host.send({c:'view',sunk,k,o:[c.x,c.y,c.z],p:[p.x,p.y,p.z]});}
+function start(id,extra){lookKey='';if(!extra)session?.reset();building=id;store.set('deadload.building',id);token++;ready=false;ui.loading(.6,'Pouring concrete');host.send({c:'init',building:id,seed:1,quality,hood:ui.state?.hood!==false,token,...extra});}
 
 async function boot(){
   const pre=document.getElementById('boot');

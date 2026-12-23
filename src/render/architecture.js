@@ -35,10 +35,10 @@ export function facade(b, r, x0, x1, y0, floors, fh, o) {
       if (o.shutters) { b.col(o.shutters, C.WOOD); for (const k of [p - 0.29, q + 0.29]) b.box(k, a, 0.03, 0.5, wh, 0.06, 'ZYxX'); }
       if (o.boxes && r() < 0.3) { b.col(0x6d4a33, C.MATTE).box((p + q) / 2, a, 0.17, ww * 0.9, 0.2, 0.22, 'ZYxX'); b.col(pickOne(r, [0xc2513b, 0xd9a03a, 0x6d8b45]), C.LEAF).blob((p + q) / 2, a + 0.27, 0.18, ww * 0.42, 0.16, 0.16, r, 0.25, 0); }
       if (o.ac && r() < 0.14) b.col(0xcfd0ca, C.METAL).box((p + q) / 2, a + 0.02, 0.14, 0.62, 0.42, 0.42, 'ZYxX');
-      if (o.balcony && i % o.balcony === 1 && f > 0) {
+      if (o.balcony && i % o.balcony === 1 && f > 0) b.group(() => {
         b.col(o.trim, C.STONE).box((p + q) / 2, y - 0.02, 0.5, ww + 0.9, 0.14, 1.0, 'ZYyxX'); b.col(0x2b3033, C.METAL);
         railing(b, (p + q) / 2 - ww / 2 - 0.4, (p + q) / 2 + ww / 2 + 0.4, y + 0.12, 0.95, 0.9);
-      }
+      });
     }
     if (o.band && f < floors) { trim(); b.box((x0 + x1) / 2, y - 0.12, 0.05, W + 0.1, 0.2, 0.1, 'ZYyxX'); }
   }
@@ -67,7 +67,8 @@ export function shopfront(b, r, x0, x1, h, o) {
     if (r() < 0.8) awning(b, p + 0.25, q - 0.25, H - 0.05, 1.35 + r() * 0.4, pickOne(r, AWN));
   }
 }
-export function awning(b, x0, x1, y, d, colr) {
+export function awning(b, ...a) { b.group(() => awningParts(b, ...a)); }
+function awningParts(b, x0, x1, y, d, colr) {
   const s = 0.62, z0 = 0.12; b.col(colr, C.CLOTH);
   b.quad([x0, y - s, z0 + d], [x1, y - s, z0 + d], [x1, y, z0], [x0, y, z0], [x0, 0, x1, d]); b.ao = 0.5; b.quad([x1, y - s, z0 + d], [x0, y - s, z0 + d], [x0, y, z0], [x1, y, z0], [x1, 0, x0, d]); b.ao = 1;
   b.quad([x0, y - s - 0.26, z0 + d], [x1, y - s - 0.26, z0 + d], [x1, y - s, z0 + d], [x0, y - s, z0 + d], [x0, 0, x1, 0.2]);
@@ -75,14 +76,15 @@ export function awning(b, x0, x1, y, d, colr) {
 }
 export function fireEscape(b, x, y0, floors, fh) {
   b.col(0x2a2c2d, C.METAL); const w = 3.4, d = 1.15;
-  for (let f = 0; f < floors; f++) {
+  for (let f = 0; f < floors; f++) b.group(() => {
     const y = y0 + f * fh; b.ao = 0.8; b.box(x, y, d / 2 + 0.05, w, 0.06, d, 'xXZYy'); b.ao = 1;
     railing(b, x - w / 2, x + w / 2, y + 0.06, d, 0.95);
     if (f < floors - 1) { const s = f % 2 ? -1 : 1; for (const z of [0.35, 0.85]) b.beam([x - s * 1.2, y + 0.06, z], [x + s * 1.1, y + fh, z], 0.06, 0.12); for (let k = 1; k < 9; k++) { const t = k / 9; b.box(x - s * 1.2 + s * 2.3 * t, y + 0.06 + (fh - 0.06) * t, 0.6, 0.22, 0.03, 0.5, 'YxXZ'); } }
-  }
+  });
   b.beam([x + 1.2, y0 - 2.4, d - 0.1], [x + 1.2, y0, d - 0.1], 0.05); b.beam([x + 0.8, y0 - 2.4, d - 0.1], [x + 0.8, y0, d - 0.1], 0.05);
 }
-export function waterTower(b, x, y, z, s = 1) {
+export function waterTower(b, ...a) { b.group(() => towerParts(b, ...a)); }
+function towerParts(b, x, y, z, s = 1) {
   b.push(x, y, z, 0.4, s); b.col(0x3a3532, C.METAL);
   const R = 1.25; for (const [i, k] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) b.beam([i * R, 0, k * R], [i * R * 0.86, 2.6, k * R * 0.86], 0.16);
   for (const [p, q] of [[[1, 1], [1, -1]], [[1, -1], [-1, -1]], [[-1, -1], [-1, 1]], [[-1, 1], [1, 1]]]) { b.beam([p[0] * R, 0.2, p[1] * R], [q[0] * R * 0.88, 2.3, q[1] * R * 0.88], 0.07); b.beam([q[0] * R, 0.2, q[1] * R], [p[0] * R * 0.88, 2.3, p[1] * R * 0.88], 0.07); }
@@ -94,12 +96,12 @@ export function roofGear(b, r, x0, x1, z0, z1, y, o = {}) {
   const rx = m => x0 + m + r() * (x1 - x0 - 2 * m), rz = m => z0 + m + r() * (z1 - z0 - 2 * m);
   if (o.tank) waterTower(b, x0 + (x1 - x0) * 0.3, y, z0 + (z1 - z0) * 0.4, 0.95 + r() * 0.25);
   // stair head
-  const bx = x0 + (x1 - x0) * 0.72, bz = z0 + (z1 - z0) * 0.35; b.col(o.wall || 0xb0a89a, o.code || C.STONE).box(bx, y, bz, 2.6, 2.5, 3.2); b.col(0x5b5a57, C.ROOF).box(bx, y + 2.5, bz, 2.9, 0.14, 3.5, 'xXzZY'); b.col(0x4b5a58, C.METAL).box(bx, y, bz + 1.61, 0.9, 2.0, 0.05, 'ZxXY');
+  const bx = x0 + (x1 - x0) * 0.72, bz = z0 + (z1 - z0) * 0.35; b.group(() => { b.col(o.wall || 0xb0a89a, o.code || C.STONE).box(bx, y, bz, 2.6, 2.5, 3.2); b.col(0x5b5a57, C.ROOF).box(bx, y + 2.5, bz, 2.9, 0.14, 3.5, 'xXzZY'); b.col(0x4b5a58, C.METAL).box(bx, y, bz + 1.61, 0.9, 2.0, 0.05, 'ZxXY'); });
   const n = 2 + Math.floor(r() * 3);
-  for (let i = 0; i < n; i++) { const x = rx(1.6), z = rz(1.6); b.col(0xc3c6c2, C.METAL).rbox(x, y + 0.22, z, 1.7, 1.0, 1.1, 0.06); b.col(0x2c2f31, C.METAL).cyl(x, y + 1.22, z, 0.4, 0.4, 0.05, 10); b.col(0x777a78, C.METAL).box(x, y, z, 1.5, 0.22, 0.9, 'xXzZ'); }
+  for (let i = 0; i < n; i++) { const x = rx(1.6), z = rz(1.6); b.group(() => { b.col(0xc3c6c2, C.METAL).rbox(x, y + 0.22, z, 1.7, 1.0, 1.1, 0.06); b.col(0x2c2f31, C.METAL).cyl(x, y + 1.22, z, 0.4, 0.4, 0.05, 10); b.col(0x777a78, C.METAL).box(x, y, z, 1.5, 0.22, 0.9, 'xXzZ'); }); }
   for (let i = 0; i < 3; i++) { const x = rx(1), z = rz(1); b.col(0xa9aaa4, C.METAL).cyl(x, y, z, 0.12, 0.12, 0.8 + r() * 0.6, 6); b.cyl(x, y + 1, z, 0.22, 0.05, 0.2, 6); }
-  if (r() < 0.6) { const x = rx(2.2), z = rz(2); b.col(0x8d9494, C.METAL).box(x, y, z, 2.2, 0.35, 1.5); b.col(0x5b6a6a, C.WINDOW); b.quad([x - 1, y + 0.36, z + 0.65], [x + 1, y + 0.36, z + 0.65], [x + 1, y + 0.62, z - 0.65], [x - 1, y + 0.62, z - 0.65], [0.01, 0.01, 1.99, 0.99]); }
-  if (o.garden) for (let i = 0; i < 7; i++) { const x = rx(0.9), z = rz(0.9); b.col(0x8c5a3e, C.MATTE).box(x, y, z, 0.8, 0.5, 0.8); b.col(0x6d8a3f, C.LEAF).blob(x, y + 0.85, z, 0.55, 0.55, 0.55, r, 0.2, 1); }
+  if (r() < 0.6) { const x = rx(2.2), z = rz(2); b.group(() => { b.col(0x8d9494, C.METAL).box(x, y, z, 2.2, 0.35, 1.5); b.col(0x5b6a6a, C.WINDOW); b.quad([x - 1, y + 0.36, z + 0.65], [x + 1, y + 0.36, z + 0.65], [x + 1, y + 0.62, z - 0.65], [x - 1, y + 0.62, z - 0.65], [0.01, 0.01, 1.99, 0.99]); }); }
+  if (o.garden) for (let i = 0; i < 7; i++) { const x = rx(0.9), z = rz(0.9); b.group(() => { b.col(0x8c5a3e, C.MATTE).box(x, y, z, 0.8, 0.5, 0.8); b.col(0x6d8a3f, C.LEAF).blob(x, y + 0.85, z, 0.55, 0.55, 0.55, r, 0.2, 1); }); }
 }
 export function parapet(b, x0, x1, z0, z1, y, h, wall, code, cap) {
   const t = 0.28; for (const [x, z, w, d] of [[(x0 + x1) / 2, z1 - t / 2, x1 - x0, t], [(x0 + x1) / 2, z0 + t / 2, x1 - x0, t], [x0 + t / 2, (z0 + z1) / 2, t, z1 - z0 - 2 * t], [x1 - t / 2, (z0 + z1) / 2, t, z1 - z0 - 2 * t]]) {
@@ -137,8 +139,8 @@ export function building(b, r, o) {
     const A = [[-W2, 0], [W2, 0], [W2, -d], [-W2, -d]], B = [[-W2 + m, -m], [W2 - m, -m], [W2 - m, -d + m], [-W2 + m, -d + m]];
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; b.quad([A[i][0], H + 0.5, A[i][1]], [A[j][0], H + 0.5, A[j][1]], [B[j][0], H + mh, B[j][1]], [B[i][0], H + mh, B[i][1]]); }
     b.col(0x777672, C.ROOF).quad([B[0][0], H + mh, B[0][1]], [B[1][0], H + mh, B[1][1]], [B[2][0], H + mh, B[2][1]], [B[3][0], H + mh, B[3][1]]);
-    const n = Math.floor(w / 3); for (let i = 0; i < n; i++) { const x = -W2 + (i + 0.5) * w / n; b.col(0xe0d6c2, C.STONE).box(x, H + 0.6, -0.75, 1.3, 1.75, 1.3, 'xXZ'); b.col(0xe9e2d2, C.WINDOW).quad([x - 0.45, H + 0.85, -0.08], [x + 0.45, H + 0.85, -0.08], [x + 0.45, H + 2.1, -0.08], [x - 0.45, H + 2.1, -0.08], [i + 0.01, 9.01, i + 0.99, 9.99]); b.col(cc, C.TILE).quad([x - 0.75, H + 2.3, 0.02], [x + 0.75, H + 2.3, 0.02], [x + 0.75, H + 2.75, -1.6], [x - 0.75, H + 2.75, -1.6]); }
-    for (let i = 0; i < 2; i++) { const x = -W2 + 1.2 + i * (w - 2.4); b.col(0xa0573f, C.BRICK).box(x, H, -d / 2, 0.8, 4.4, 1.8); b.col(0xb5764f, C.MATTE); for (const k of [-0.5, 0, 0.5]) b.cyl(x, H + 4.4, -d / 2 + k, 0.14, 0.11, 0.4, 6); }
+    const n = Math.floor(w / 3); for (let i = 0; i < n; i++) { const x = -W2 + (i + 0.5) * w / n; b.group(() => { b.col(0xe0d6c2, C.STONE).box(x, H + 0.6, -0.75, 1.3, 1.75, 1.3, 'xXZ'); b.col(0xe9e2d2, C.WINDOW).quad([x - 0.45, H + 0.85, -0.08], [x + 0.45, H + 0.85, -0.08], [x + 0.45, H + 2.1, -0.08], [x - 0.45, H + 2.1, -0.08], [i + 0.01, 9.01, i + 0.99, 9.99]); b.col(cc, C.TILE).quad([x - 0.75, H + 2.3, 0.02], [x + 0.75, H + 2.3, 0.02], [x + 0.75, H + 2.75, -1.6], [x - 0.75, H + 2.75, -1.6]); }); }
+    for (let i = 0; i < 2; i++) { const x = -W2 + 1.2 + i * (w - 2.4); b.group(() => { b.col(0xa0573f, C.BRICK).box(x, H, -d / 2, 0.8, 4.4, 1.8); b.col(0xb5764f, C.MATTE); for (const k of [-0.5, 0, 0.5]) b.cyl(x, H + 4.4, -d / 2 + k, 0.14, 0.11, 0.4, 6); }); }
   } else {
     parapet(b, -W2, W2, -d, 0, H, 0.85, fo.wall, fo.code, trim);
     if (w > 7 && d > 7) roofGear(b, r, -W2 + 0.6, W2 - 0.6, -d + 0.6, -0.6, H, { tank: o.tank, garden: o.garden, wall: fo.wall, code: fo.code });
@@ -170,15 +172,17 @@ export function diner(b, r) {
   b.quad([-w / 2, h0, 0], [w / 2, h0, 0], [w / 2, h1, 0], [-w / 2, h1, 0], [0.002, 0.002, 7.998, 0.998]); b.quad([w / 2, h0, 0], [w / 2, h0, -d], [w / 2, h1, -d], [w / 2, h1, 0], [9.002, 0.002, 12.998, 0.998]); b.quad([-w / 2, h0, -d], [-w / 2, h0, 0], [-w / 2, h1, 0], [-w / 2, h1, -d], [14.002, 0.002, 17.998, 0.998]); b.quad([w / 2, h0, -d], [-w / 2, h0, -d], [-w / 2, h1, -d], [w / 2, h1, -d], [20.002, 0.002, 27.998, 0.998]);
   b.col(0x3f8a86, C.METAL).rbox(0, h1, -d / 2, w + 0.7, 0.75, d + 0.7, 0.25, true); b.col(0xe9e4d8, C.ROOF).box(0, h1 + 0.75, -d / 2, w - 0.3, 0.05, d - 0.3, 'Y');
   b.col(0xc9ccc6, C.METAL).rbox(-3, h1 + 0.8, -d / 2, 2, 0.9, 1.4); b.rbox(2.6, h1 + 0.8, -d / 2 - 0.8, 1.3, 0.7, 1.3); b.cyl(4.6, h1 + 0.8, -3, 0.25, 0.25, 1.2, 8);
-  b.col(0x2f3436, C.METAL).beam([5.6, h1 + 0.7, -0.5], [5.6, h1 + 3.6, -0.5], 0.14); b.beam([7, h1 + 0.7, -0.5], [7, h1 + 3.0, -0.5], 0.14);
-  b.col(0xc9452c, C.METAL).rbox(5.4, h1 + 2.0, -0.5, 3.8, 1.5, 0.35, 0.08, true); b.col(0xffd79a, C.LAMP); for (let i = 0; i < 5; i++) b.box(4.1 + i * 0.65, h1 + 2.45, -0.31, 0.36, 0.62, 0.04, 'ZxXY');
+  b.group(() => { b.col(0x2f3436, C.METAL).beam([5.6, h1 + 0.7, -0.5], [5.6, h1 + 3.6, -0.5], 0.14); b.beam([7, h1 + 0.7, -0.5], [7, h1 + 3.0, -0.5], 0.14);
+  b.col(0xc9452c, C.METAL).rbox(5.4, h1 + 2.0, -0.5, 3.8, 1.5, 0.35, 0.08, true); b.col(0xffd79a, C.LAMP); for (let i = 0; i < 5; i++) b.box(4.1 + i * 0.65, h1 + 2.45, -0.31, 0.36, 0.62, 0.04, 'ZxXY'); });
   b.col(0xe8dcc0, C.STONE).box(0, 0, 0.7, 1.8, 0.25, 1.4); b.col(0xb63f2c, C.CLOTH); awning(b, -1.1, 1.1, 2.75, 1.2, 0xb63f2c);
 }
-export function gasStation(b) {
+/** own(name) and thing(type, mass, fn) tell the caller which part of the station is being drawn */
+export function gasStation(b, own = () => {}, thing = (t, m, fn) => fn(b)) {
+  own('gasshop');
   b.col(0xe9e2d0, C.STONE).box(0, 0, -5, 9, 3.4, 5); b.col(0x35716b, C.SHOP).quad([-4, 0.4, -2.49], [1.6, 0.4, -2.49], [1.6, 2.6, -2.49], [-4, 2.6, -2.49], [0.002, 0.002, 2.998, 0.998]); b.col(0xb9502f, C.CORR).quad([2.2, 0, -2.48], [4.2, 0, -2.48], [4.2, 2.6, -2.48], [2.2, 2.6, -2.48]); b.col(0x8d877c, C.ROOF).box(0, 3.4, -5, 9.3, 0.25, 5.3); b.col(0xc3c6c2, C.METAL).rbox(-2, 3.65, -5.4, 1.6, 0.9, 1.1);
-  b.col(0xefe9da, C.METAL).rbox(0, 4.3, 4, 10, 0.55, 6.5, 0.1, true); b.col(0xc4502c, C.METAL).box(0, 4.42, 4, 10.06, 0.2, 6.56, 'xXzZ'); b.col(0xd4d0c4, C.METAL); for (const x of [-3.6, 3.6]) b.box(x, 0, 4, 0.35, 4.3, 0.35);
-  b.col(0xb5b0a4, C.STONE); for (const x of [-3.6, 3.6]) b.rbox(x, 0, 4, 1.0, 0.18, 4.2, 0.08); for (const x of [-3.6, 3.6]) for (const z of [2.9, 5.1]) { b.col(0xc4502c, C.METAL).rbox(x, 0.18, z, 0.6, 1.5, 0.45, 0.06); b.col(0xe9e6da, C.MATTE).box(x, 1.05, z, 0.62, 0.35, 0.3, 'xX'); }
-  b.col(0xefe9da, C.METAL).beam([7, 0, 7], [7, 5.5, 7], 0.25); b.col(0xc4502c, C.METAL).rbox(7, 5.2, 7, 2.2, 1.8, 0.35, 0.1, true);
+  own('canopy'); b.col(0xefe9da, C.METAL).rbox(0, 4.3, 4, 10, 0.55, 6.5, 0.1, true); b.col(0xc4502c, C.METAL).box(0, 4.42, 4, 10.06, 0.2, 6.56, 'xXzZ'); b.col(0xd4d0c4, C.METAL); for (const x of [-3.6, 3.6]) b.box(x, 0, 4, 0.35, 4.3, 0.35);
+  own(''); b.col(0xb5b0a4, C.STONE); for (const x of [-3.6, 3.6]) b.rbox(x, 0, 4, 1.0, 0.18, 4.2, 0.08); for (const x of [-3.6, 3.6]) for (const z of [2.9, 5.1]) thing('pump', 350, () => { b.col(0xc4502c, C.METAL).rbox(x, 0.18, z, 0.6, 1.5, 0.45, 0.06); b.col(0xe9e6da, C.MATTE).box(x, 1.05, z, 0.62, 0.35, 0.3, 'xX'); });
+  thing('sign', 500, () => { b.col(0xefe9da, C.METAL).beam([7, 0, 7], [7, 5.5, 7], 0.25); b.col(0xc4502c, C.METAL).rbox(7, 5.2, 7, 2.2, 1.8, 0.35, 0.1, true); });
 }
 export function bandstand(b) {
   b.col(0xd8cfbc, C.STONE).cyl(0, 0, 0, 3.4, 3.4, 0.55, 8); b.cyl(0, 0, 0, 3.9, 3.9, 0.25, 8); b.col(0xf0e8d6, C.MATTE); for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; b.cyl(Math.sin(a) * 3, 0.55, Math.cos(a) * 3, 0.1, 0.09, 2.7, 6, false); }

@@ -12,7 +12,7 @@ const pal = (h, a) => a[Math.floor(h * a.length * 0.999)];
 const M = C.MATTE, X = C.METAL;
 
 /** each model is authored in a box [w,h,d] with its base at y=0, back towards -z */
-const MODELS = {
+export const MODELS = {
   desk(b, [w, h, d], u) { const t = pal(u, WOODS); b.col(t).rbox(0, h - 0.05, 0, w, 0.05, d, 0.015, true); b.col(METAL, X); for (const s of [-1, 1]) { b.box(s * (w / 2 - 0.05), 0, -d / 2 + 0.06, 0.04, h - 0.05, 0.04, 'xXzZ'); b.box(s * (w / 2 - 0.05), 0, d / 2 - 0.06, 0.04, h - 0.05, 0.04, 'xXzZ'); } b.col(0xd9d6cc).rbox(w / 2 - 0.28, 0.1, 0, 0.42, h - 0.18, d * 0.8, 0.02);
     b.col(0x202427, X).box(-0.1, h, -0.12, 0.2, 0.02, 0.14); b.box(-0.1, h, -0.15, 0.04, 0.16, 0.03); b.rbox(-0.1, h + 0.12, -0.14, 0.62, 0.36, 0.035, 0.01, true); b.col(0x6fa6b8, 2).box(-0.1, h + 0.145, -0.12, 0.57, 0.31, 0.005, 'Z'); b.col(0xe9e6dc).box(-0.1, h, 0.12, 0.42, 0.018, 0.14); b.col(pal(u * 7 % 1, FAB)).cyl(-w / 2 + 0.2, h, 0.05, 0.04, 0.045, 0.09, 6); b.col(0xf2eee2).box(w / 2 - 0.3, h, 0.05, 0.21, 0.03, 0.3); },
   chair(b, [w, h, d], u) { const f = pal(u, FAB); b.col(f).rbox(0, 0.42, 0.02, w * 0.92, 0.09, d * 0.85, 0.03, true); b.rbox(0, 0.56, -d / 2 + 0.05, w * 0.85, h - 0.56, 0.07, 0.03, true); b.col(METAL, X); b.cyl(0, 0.08, 0, 0.03, 0.03, 0.35, 6, false); for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283; b.beam([0, 0.1, 0], [Math.sin(a) * w * 0.45, 0.04, Math.cos(a) * w * 0.45], 0.04, 0.03); } b.box(0, 0.45, -d / 2 + 0.03, 0.05, 0.2, 0.03); },

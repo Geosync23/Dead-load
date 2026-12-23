@@ -37,7 +37,7 @@ float pulse(float u){ return u > 0.85 ? 0.5+0.5*sin(uTime*(u>1.0?11.0:6.5)) : 0.
 
 export function makeXray(ghost) {
   return new THREE.ShaderMaterial({
-    uniforms: { ...pick('uBodyTex', 'uChunkTex', 'uMetaTex', 'uTime', 'uScan', 'uClose', 'uPivot'), uWallSolid: { value: 0 } },
+    uniforms: { ...pick('uBodyTex', 'uChunkTex', 'uMetaTex', 'uTime', 'uScan', 'uClose', 'uPivot', 'uSink'), uWallSolid: { value: 0 } },
     vertexShader: vert(ghost),
     fragmentShader: ghost ? /* glsl */`
       ${common}
@@ -61,7 +61,7 @@ export function makeXray(ghost) {
         col += (c+vec3(0.04,0.10,0.16))*rim*0.6;
         col += (c*0.7+vec3(0.20,0.10,0.06))*pulse(u)*0.7;
         // cracking sparkle for damaged members
-        col += vec3(1.0,0.35,0.15)*vK.y*0.35*(0.6+0.4*sin(uTime*9.0+vRest.y*3.0));
+        col += vec3(1.0,0.35,0.15)*vK.y*0.35*(0.6+0.4*sin(uTime*9.0+vRest.y*3.0))*smoothstep(0.35,0.65,u);   // only on members that carry load: over calm blue it would read as pink
         float gone = smoothstep(0.05, 1.2, vMoved)*(1.0-smoothstep(0.05, 0.16, u));      // travelled AND unloaded: muted pale blue
         col = mix(col, vec3(0.23,0.32,0.41)*(0.30+0.85*max(dot(N, normalize(vec3(-0.35,0.75,0.6))),0.0)) + vec3(0.10,0.16,0.20)*rim, gone);
         col += dlHeat(clamp(vK.z-1.0, 0.0, 1.0));

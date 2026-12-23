@@ -6,7 +6,7 @@ import { U, pick, SLOT, FOG_PARS, FOG_APPLY, CITY_SHADOW, UTIL, CUT, HEAT, withC
 /** vertex side: fetch transform, output world position/normal. `hide` lets each pass reject vertices. */
 export const CHUNK_VERT = /* glsl */`
 attribute vec4 aN; attribute vec4 aC;     // xyz normal, w = mat/127   |  cid, packed(kind, distance to column), covered depth*1000, bit 0: face inside a joint, bit 1: wide cutaway
-uniform highp sampler2D uMetaTex; uniform float uScan;
+uniform highp sampler2D uMetaTex; uniform float uScan; uniform float uSink[16];
 ${SLOT}
 vec4 dlc0, dlc1, dlmeta; int dlmat; vec3 dlrest; float dlMoved;   // metres this vertex has travelled from its (sagged) rest place: 0 at the instant of detaching
 bool dlHide(){ return dlc0.w < 0.5 || (dlc0.w > 1.5 && (dlmat < 7 || dlmat > 10)); }
@@ -17,6 +17,7 @@ void dlChunk(out vec3 p, out vec3 n){
   int s = int(dlc0.x + 0.5); vec4 q = dlB0(s);
   dlrest = position; vec3 r = position + dlc1.xyz;
   p = dlQ(q, r) + dlB1(s).xyz; dlMoved = distance(p, r); n = dlQ(q, normalize(aN.xyz));
+  if(dlmeta.z > 99.5 && s == 0) p.y -= uSink[int(dlmeta.z+0.5)-100];     // neighbours duck out of the view together with their facade
 }
 `;
 
@@ -62,9 +63,10 @@ const fragSurface = /* glsl */`
     float r0 = smoothstep(0.62,0.80, texture2D(uNoise, vec2(uv.x*0.5, uv.y*0.03)+0.6).g); col = mix(col, vec3(0.42,0.27,0.17), r0*0.16);
     bump = vec2((grain.b-0.5)*0.7*far, (nS.g-0.5)*0.3); if(!wall) bump = bump.yx; ro = 0.86;
   } else if(m == 2){                              // INT: plaster, pastel per storey/room so torn-open floors tell stories
-    float id = floor(vSt.x*1.37+0.5)*7.0 + (abs(rn.x)>abs(rn.z)?3.0:0.0) + step(0.0, vRest.x)*11.0 + step(0.0, vRest.z)*5.0;
+    float id = floor(vSt.x*1.37+0.5)*7.0 + (abs(rn.x)>abs(rn.z)?3.0:0.0) + step(0.0, vRest.x)*11.0 + step(0.0, vRest.z)*5.0 + vNb*17.0;
     float h = dlHash(id+2.0); vec3 t = h<0.22 ? vec3(0.62,0.76,0.72) : h<0.42 ? vec3(0.86,0.66,0.52) : h<0.58 ? vec3(0.86,0.77,0.50) : h<0.70 ? vec3(0.58,0.66,0.78) : vec3(0.90,0.86,0.79);
-    col = uInt*mix(vec3(1.0), t, wall?0.85:0.0)*(0.92+0.12*nL.r);
+    if(vNb > 0.5) t *= mix(vec3(1.0), vec3(0.94,0.80,0.66), dlHash(id+9.0)*0.8);                    // the neighbours have older wallpaper
+    col = (vNb > 0.5 ? vec3(0.80,0.76,0.68) : uInt)*mix(vec3(1.0), t, wall?(vNb > 0.5 ? 1.0 : 0.85):0.0)*(0.92+0.12*nL.r);
     if(wall){
       float dh = fract(h*7.7); if(dh>0.45 && h<0.70) col *= 1.0+0.10*(dlLine(uv.x, 0.30, 0.075)-0.4);
       float sk = 1.0-smoothstep(0.13,0.15, storeyY-0.02); col = mix(col, vec3(0.80,0.77,0.70), sk*step(0.0,storeyY));
@@ -72,7 +74,7 @@ const fragSurface = /* glsl */`
     }
     bump = (nS.gb-0.5)*0.18; ro = 0.93;
   } else if(m == 3){                              // FLOOR: oak planks, terrazzo or checker tile by storey
-    float h = dlHash(floor(vSt.x*1.37+0.5)+4.0);
+    float h = dlHash(floor(vSt.x*1.37+0.5)+4.0+vNb*5.0); if(vNb > 0.5) h *= 0.8;
     if(h < 0.5){
       float id = floor(uv.y/0.19), k = dlHash2(vec2(id, floor(uv.x/2.1 + dlHash(id)*3.0)));
       vec4 g = texture2D(uNoise, vec2(uv.x*0.16, uv.y*2.1));
@@ -168,10 +170,10 @@ export function makeChunkMaterial(cut = false) {
   mat.customProgramCacheKey = () => 'dlchunk' + cut;
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, pick('uBodyTex', 'uChunkTex', 'uMetaTex', 'uNoise', 'uAgg', 'uCrack', 'uExt', 'uAcc', 'uInt', 'uClose', 'uPivot',
-      'uFogCol', 'uFogSun', 'uFog', 'uLoad', 'uSunDir', 'uCityShadow', 'uCityShadowM', 'uScan', 'uPxScale'));
+      'uFogCol', 'uFogSun', 'uFog', 'uLoad', 'uSunDir', 'uCityShadow', 'uCityShadowM', 'uScan', 'uPxScale', 'uSink'));
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       ${CHUNK_VERT} uniform float uPxScale;
-      varying vec3 vRest; varying vec2 vUV; varying vec3 vDlW; flat varying vec4 vK; flat varying vec3 vSt; flat varying vec3 vRN; flat varying vec3 dlWN; flat varying vec3 vT; varying float vIn, vLoose;`)
+      varying vec3 vRest; varying vec2 vUV; varying vec3 vDlW; flat varying vec4 vK; flat varying vec3 vSt; flat varying vec3 vRN; flat varying vec3 dlWN; flat varying vec3 vT; varying float vIn, vLoose; flat varying float vNb;`)
       .replace('#include <beginnormal_vertex>', `
       vec3 dlP, dlN; dlChunk(dlP, dlN); vec3 objectNormal = dlN;
       if(dlHide() || dlmeta.w < uScan) dlP = vec3(0.0, -50.0, 0.0);
@@ -179,7 +181,7 @@ export function makeChunkMaterial(cut = false) {
       vec3 tU = abs(rn.y) > 0.92 ? vec3(1.0,0.0,0.0) : normalize(cross(vec3(0.0,1.0,0.0), rn)); vec3 tV = cross(rn, tU);
       if(rn.y > 0.92) tV = -tV;
       vUV = vec2(dot(position,tU), dot(position,tV)); vRest = position; vDlW = dlP; dlWN = dlN; vRN = rn;
-      vK = vec4(float(dlmat), dlc0.y, dlc0.z, dlc1.w); vSt = vec3(dlmeta.xy, step(1.5, aC.w)); vIn = aC.z*0.001; vLoose = smoothstep(1.5, 9.0, dlMoved);
+      vK = vec4(float(dlmat), dlc0.y, dlc0.z, dlc1.w); vSt = vec3(dlmeta.xy, step(1.5, aC.w)); vIn = aC.z*0.001; vNb = max(dlmeta.z-99.0, 0.0); vLoose = smoothstep(1.5, 9.0, dlMoved);
       vT = (viewMatrix*vec4(dlQ(dlB0(int(dlc0.x+0.5)), tU),0.0)).xyz;`)
       .replace('#include <begin_vertex>', 'vec3 transformed = dlP;')
       // Faces inside intact joints (aC.w, see chunks.js) are often seen edge-on: their depth slope is so steep that the sample position error
@@ -189,7 +191,7 @@ export function makeChunkMaterial(cut = false) {
         vec4 bk = projectionMatrix*(mvPosition - vec4(0.0,0.0,bkd,0.0)); gl_Position.z = bk.z/bk.w*gl_Position.w; }`);
     s.fragmentShader = withCityShadow(s.fragmentShader).replace('#include <common>', `#include <common>
       uniform sampler2D uNoise, uAgg, uCrack; uniform vec3 uExt, uAcc, uInt, uSunDir; 
-      varying vec3 vRest; varying vec2 vUV; varying vec3 vDlW; flat varying vec4 vK; flat varying vec3 vSt; flat varying vec3 vRN; flat varying vec3 dlWN; flat varying vec3 vT; varying float vIn, vLoose;
+      varying vec3 vRest; varying vec2 vUV; varying vec3 vDlW; flat varying vec4 vK; flat varying vec3 vSt; flat varying vec3 vRN; flat varying vec3 dlWN; flat varying vec3 vT; varying float vIn, vLoose; flat varying float vNb;
       float dlAO, dlRo, dlMe; vec2 dlBump; vec3 dlEm;
       ${UTIL}${FOG_PARS}${CITY_SHADOW}${CUT}${HEAT}`)
       .replace('#include <color_fragment>', fragSurface)
@@ -207,7 +209,7 @@ export function makeChunkMaterial(cut = false) {
 export function makeChunkDepth() {
   const mat = new THREE.MeshDepthMaterial();
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, pick('uBodyTex', 'uChunkTex', 'uMetaTex', 'uScan'));
+    Object.assign(s.uniforms, pick('uBodyTex', 'uChunkTex', 'uMetaTex', 'uScan'), { uSink: { value: new Float32Array(16) } });   // shadows stay where they are
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       ${CHUNK_VERT}`).replace('#include <begin_vertex>', 'vec3 dlN, transformed; dlChunk(transformed, dlN); if(dlHide()) transformed = vec3(0.0,-50.0,0.0);');
   };

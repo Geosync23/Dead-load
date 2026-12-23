@@ -9,6 +9,7 @@ import { Glow, SPARK, FLASH, RING, GROUND, DROP } from './glow.js';
 import { Crumbs } from './crumbs.js';
 import { Glass } from './glass.js';
 import { createVolume } from './volume.js';
+import { withType } from './things.js';
 
 const TIER = {
   low:  { smoke: 260, fill: 2.4, crumbs: 1500, glass: 1200, glow: 260, cells: 7,  panes: 8,  rate: 36, k: .55 },
@@ -101,6 +102,8 @@ export function createFX(world) {
       case 'hit': hit(ev); break;
       case 'cut': cut(ev.pts); break;
       case 'c4': break;
+      case 'thingBreak': withType(ev, t => thing(t, ev.p, ev.v || [0, 0, 0])); break;
+      case 'hood': if (ev.p) puff(ev.p, 5, 1.2, 1.4, .8, 1, 2.4, .6); break;
       case 'propBreak': chips(ev.p, 7, 2.2, .07, null); puff(ev.p, 1, .3, .4, .35, .5, 1.2, .35); break;
       case 'rebarSnap': if (ev.p) sparks(ev.p, 8, 4); break;
       case 'muzzle': muzzle(ev.p, ev.d); break;
@@ -129,6 +132,36 @@ export function createFX(world) {
     puff(p, 2 + s * 5, .5, 1 + s * 2.4, .45 + s * .7, 1.1 + s * 1.3, .7 + s * .7, .5, MIST, { vx, vz, vy: .6 + vy * .4, up: 2 + s * 4.5, buoy: -1.6, drag: 1.3, fade: .06 });
     if (s > .45) puff(p, .8 + s, 1.2, .6, 1.5, 1.2, 2.6, .17, MIST, { vx: vx * .4, vz: vz * .4, up: 1.4, buoy: .03 });
     if (s > .5) addShake(.05 + s * .1, p);
+  }
+  // -- the street ------------------------------------------------------------------------------
+  const LEAF = [[.36, .5, .13], [.62, .6, .12], [.78, .45, .1], [.27, .4, .14]], CAR = [[.52, .13, .1], [.16, .32, .38], [.72, .5, .12], [.75, .74, .7]], fires = [];
+  /** coloured scraps: leaves, paint, planks. They lie about afterwards like any other crumb */
+  function scraps(p, n, spread, vel, size, cols, v, up = 1) {
+    n = Math.round(n * T.k); for (let i = 0; i < n; i++) { const c = cols[(R() * cols.length) | 0], k = rr(.75, 1.15), s = size * rr(.5, 1.4); crumbs.add(p[0] + S() * spread, Math.max(.1, p[1] + S() * spread * .7), p[2] + S() * spread, v[0] * rr(.2, .7) + S() * vel, v[1] * .3 + R() * vel * up, v[2] * rr(.2, .7) + S() * vel, s, c[0] * k, c[1] * k, c[2] * k); }
+  }
+  const glint = (p, n, v) => { n = Math.round(n * T.k); for (let i = 0; i < n; i++) glow.add(DROP, p[0] + S() * .8, p[1] + R() * .5, p[2] + S() * .8, v[0] * .3 + S() * 3, rr(1, 4.5), v[2] * .3 + S() * 3, rr(.012, .03), .8, .95, 1, rr(.4, .9)); };
+  function thing(type, p, v) {
+    switch (type) {
+      case 'car': case 'van': { const c = [CAR[(Math.abs(p[0] * 7 + p[2] * 3) | 0) % 4], [.09, .09, .1]]; glint(p, 30, v); scraps(p, 26, .9, 3.2, .09, [[.7, .85, .88], [.8, .9, .92]], v); scraps(p, 12, .9, 2.6, .13, c, v); sparks(p, 16, 6, null, 1); puff(p, 3, .8, 1, .5, .8, 1.5, .45); addShake(.12, p); break; }
+      case 'tree': scraps([p[0], p[1] + 1, p[2]], 90, 1.5, 2.4, .1, LEAF, v, .8); scraps(p, 10, .4, 2, .1, [[.36, .25, .16], [.5, .38, .25]], v); puff(p, 1.5, .8, .6, .5, .7, 1.4, .25); break;
+      case 'lamp': sparks([p[0], p[1] * 1.6, p[2]], 34, 7, null, 1.5); glow.add(FLASH, p[0], p[1] * 1.6, p[2], 0, 0, 0, 1.2, 6, 4.5, 2.2, .14, 3); glint(p, 10, v); break;
+      case 'pump': fires.push({ p: [p[0], .3, p[2]], t: 11, e: 0 }); if (fires.length > 4) fires.shift(); scraps(p, 18, .5, 6, .12, [[.75, .2, .1], [.8, .78, .72], [.1, .1, .1]], v, 1.6); sparks(p, 30, 10, null, 1.6); break;
+      case 'stall': scraps(p, 34, 1.1, 2.6, .12, [[.8, .3, .18], [.85, .82, .74], [.2, .5, .45], [.55, .4, .25]], v); puff(p, 2, .8, .7, .5, .7, 1.4, .3); break;
+      case 'fence': scraps(p, 16, .9, 2.4, .1, [[.85, .28, .1], [.85, .83, .78]], v); sparks(p, 5, 4, null, .8); break;
+      case 'digger': case 'hut': case 'sign': scraps(p, 22, 1, 2.8, .12, [[.8, .55, .1], [.2, .2, .2], [.6, .6, .58]], v); sparks(p, 22, 6, null, 1.1); puff(p, 3, .9, 1, .6, .9, 1.6, .42); break;
+      default: scraps(p, 14, .5, 2.2, .1, [[.5, .37, .24], [.62, .5, .36]], v); puff(p, 1, .4, .5, .4, .5, 1.2, .3);
+    }
+  }
+  /** burning fuel where a pump stood: short flames, black smoke leaning away, light on everything near */
+  function burn(dt) {
+    for (let i = fires.length - 1; i >= 0; i--) {
+      const f = fires[i], k = Math.min(1, f.t / 4); if ((f.t -= dt) <= 0) { fires.splice(i, 1); continue; } if (camDist(f.p) > 260) continue; f.e += dt * (9 + 9 * T.k);
+      while (f.e > 1) { f.e--; const q = [f.p[0] + S() * 1.1 * k, .4, f.p[2] + S() * 1.1 * k];
+        smoke.add(q[0], q[1], q[2], S() * .5, rr(2, 4) * (.5 + .5 * k), S() * .5, rr(.45, .85) * (.5 + .5 * k), .7, rr(.45, .8), .9, CHAR, 1.4, 1.5, 1.05, 0, .04);
+        if (R() < .32) smoke.add(q[0], 2.6 * k + .8, q[2], .5 + S() * .3, rr(1.6, 2.6), S() * .4, .9 * k + .3, 1.2, rr(2.2, 3.6), .55, SOOT, .7, .5, 0, 0, .25);
+        if (R() < .3) glow.add(FLASH, q[0], .8, q[2], 0, 0, 0, 2.6 * k, 1.5, .62, .16, .2); if (R() < .25) sparks(q, 1, 3, [0, 1, 0], 1); }
+      if (volume.active && R() < dt * 9) volume.flash([f.p[0], 1.2, f.p[2]], .45 * k);
+    }
   }
   function hit(ev) {
     const p = ev.p, n = ev.n || [0, 1, 0], k = Math.max(.08, ev.k ?? .3);
@@ -239,14 +272,14 @@ export function createFX(world) {
       tokens = Math.min(T.rate * .6, tokens + T.rate * dt); jolt = Math.min(.5, jolt + dt * .45); readSun(); idle += dt * Math.max(.4, scale); big *= Math.exp(-dt * 1.3); smoke.hurry = 1 + Math.min(2.2, Math.max(0, idle - 1.6) * .7) * Math.min(1, Math.max(0, smoke.n - 40) / 90); // the air clears within a few seconds of the last strong event
       dim += (dimTo - dim) * Math.min(1, dt * 7); smoke.uni.uTone.value = .45 + .55 * dim; smoke.uni.dim.value = glass.uni.dim.value = dim;
       const t = dt * Math.max(0, scale === 0 ? 0 : .25 + scale * .75); // dust runs a touch quicker than slow-mo concrete
-      recent *= Math.exp(-dt * 1.6); flushBlasts(); quakeDust(t); flush(); collapseDust(t); time += t;
+      recent *= Math.exp(-dt * 1.6); flushBlasts(); quakeDust(t); if (t > 0) burn(t); flush(); collapseDust(t); time += t;
       const cam = world.three.camera; cam.updateMatrixWorld();
       if (t > 0) for (let n = Math.ceil(t / .05), i = 0; i < n; i++) { crumbs.update(t / n); glass.update(t / n); glow.update(t / n); }
       smoke.update(t, cam, time); smoke.uni.uVol.value = volume.cards ? 0 : 1; volume.update(t, dim);
       crumbs.mesh.material.color.setScalar(.15 + .85 * dim); if (dim < .5) crumbs.mesh.count = Math.ceil(crumbs.count * .35); // load view: keep the structure readable
       if (shake > .012 && world.shake) { world.shake(Math.min(1.5, shake)); } shake = 0;
     },
-    clear() { cells.clear(); blasts.length = 0; quake = null; groundE = 0; shake = 0; smoke.clear(); glow.clear(); crumbs.clear(); glass.clear(); },
+    clear() { cells.clear(); fires.length = 0; blasts.length = 0; quake = null; groundE = 0; shake = 0; smoke.clear(); glow.clear(); crumbs.clear(); glass.clear(); },
     get counts() { return { smoke: smoke.n, idle, fill: smoke.fill, glow: glow.n, crumbs: crumbs.count, glass: glass.count, moving: crumbs.act.length + glass.act.length }; },
   };
   api.setQuality('high');

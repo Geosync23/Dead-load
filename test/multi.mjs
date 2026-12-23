@@ -1,0 +1,7 @@
+// one browser, several buildings: node test/multi.mjs WxH id,id,... ["js"] waitMs -> shots/m_ID.png
+import {createRequire} from 'module';import {spawn} from 'child_process';const pw=createRequire(import.meta.url)('playwright');
+const[w,h]=process.argv[2].split('x').map(Number),ids=process.argv[3].split(','),js=process.argv[4]||'0',wait=+process.argv[5]||2500,port=9100+process.pid%700;const srv=spawn('node',['serve.mjs',port],{stdio:'ignore'});await new Promise(r=>setTimeout(r,400));
+const br=await pw.chromium.launch(),pg=await(await br.newContext({viewport:{width:w,height:h}})).newPage(),L=new Set();pg.on('console',m=>['error','warning'].includes(m.type())&&!/ReadPixels/.test(m.text())&&L.add(m.text().slice(0,400)));pg.on('pageerror',e=>L.add('PAGEERR '+e.stack.slice(0,300)));
+await pg.addInitScript(b=>{localStorage.setItem('deadload.building',b);localStorage.setItem('deadload.quality','med')},ids[0]);await pg.goto(`http://localhost:${port}/`);await pg.waitForFunction(()=>{const b=document.querySelector('.t-start');return b&&!b.disabled},null,{timeout:45000});await pg.evaluate(()=>{document.querySelector('.t-start').click()});
+for(const[i,b]of ids.entries()){if(i)await pg.evaluate(b=>__game.start(b),b);await pg.waitForTimeout(3500);await pg.evaluate(js);await pg.waitForTimeout(wait);await pg.screenshot({path:`shots/m_${b}.png`});}
+console.log([...L].join('\n'));await br.close();srv.kill();

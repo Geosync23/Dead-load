@@ -1,0 +1,228 @@
+// Dead Load - destruction effects. createFX(world) -> { event, update, setQuality, clear }
+// Extras used by the UI: setTimeScale(s), setLoadView(b), muzzle(o,d).
+//
+// Events arrive in bursts of hundreds. They are first merged on a coarse 3 m grid, then the
+// strongest cells of the frame are turned into particles; the rest only feed the ground dust.
+import * as THREE from 'three';
+import { Smoke } from './smoke.js';
+import { Glow, SPARK, FLASH, RING, GROUND } from './glow.js';
+import { Crumbs } from './crumbs.js';
+import { Glass } from './glass.js';
+
+const TIER = {
+  low:  { smoke: 260, fill: 2.4, crumbs: 1500, glass: 1200, glow: 260, cells: 7,  panes: 8,  rate: 36, k: .55 },
+  med:  { smoke: 520, fill: 5,   crumbs: 3600, glass: 3200, glow: 420, cells: 12, panes: 14, rate: 58, k: .8 },
+  high: { smoke: 900, fill: 8.5, crumbs: 6500, glass: 6500, glow: 700, cells: 20, panes: 24, rate: 80, k: 1 },
+};
+const DUST = [[.76, .72, .66], [.69, .65, .60], [.80, .76, .71]], SOOT = [.13, .12, .115], CHAR = [.30, .28, .26], STEAM = [.9, .88, .85];
+const R = Math.random, rr = (a, b) => a + R() * (b - a), S = () => R() * 2 - 1;
+
+export function createFX(world) {
+  const scene = world.three.scene;
+  const sun = { dir: new THREE.Vector3(.6, .45, .5).normalize(), col: new THREE.Color(1.5, 1.2, .9), sky: new THREE.Color(.50, .53, .58) };
+  const smoke = new Smoke(TIER.high.smoke, sun), glow = new Glow(TIER.high.glow), crumbs = new Crumbs(TIER.high.crumbs), glass = new Glass(TIER.high.glass, sun);
+  scene.add(crumbs.mesh, glass.mesh, smoke.mesh, glow.mesh);
+  let T = TIER.high, time = 0, scale = 1, shake = 0, shakeOut = 0, groundE = 0, roll = null, dim = 1, dimTo = 1, ringCd = 0, tokens = 60, budgeted = false, thin = 1, lastNow = 0, jolt = .5;
+  const cells = new Map(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
+
+  // -- helpers ---------------------------------------------------------------------------------
+  const pick = () => DUST[(R() * 3) | 0];
+  function readSun() { // follow the renderer's sun so dust is lit from the same side as the concrete
+    const l = world.sun; if (!l || !l.position) return;
+    v0.copy(l.position); if (l.target) v0.sub(l.target.position); if (v0.lengthSq() > 0) sun.dir.copy(v0.normalize());
+    if (l.color) { const c = l.color, m = Math.max(c.r, c.g, c.b, .01); sun.col.setRGB(c.r / m * 1.5, (c.g / m * .85 + .15) * 1.42, (c.b / m * .75 + .25) * 1.35); }
+    const t = world.envTint; if (t && t.isColor) { const m = Math.max(t.r, t.g, t.b, .01); sun.sky.setRGB(t.r / m * .30 + .24, t.g / m * .30 + .24, t.b / m * .30 + .24); }
+  }
+  function camDist(p) { return v1.set(p[0], p[1], p[2]).distanceTo(world.three.camera.position); }
+  function addShake(a, p) { const ref = world.three.camera.position.length() || 60; shake += a * Math.min(1.6, ref / Math.max(8, p ? camDist(p) : ref)); }
+
+  function puff(p, n, spread, vel, size, grow, life, alpha, col, o = {}) {
+    const room = smoke.room(); n *= T.k * room; let c = Math.floor(n) + (R() < n % 1 ? 1 : 0);
+    if (budgeted) { c = Math.min(c, Math.floor(tokens)); tokens -= c; alpha *= thin; life *= .55 + .45 * thin; }
+    while (c-- > 0) {
+      const s = size * rr(.65, 1.35);
+      smoke.add(p[0] + S() * spread, Math.max(.1, p[1] + S() * spread * .7), p[2] + S() * spread,
+        (o.vx || 0) + S() * vel, (o.vy || 0) + S() * vel * .7 + (o.up || 0) * R(), (o.vz || 0) + S() * vel,
+        s, grow * rr(.6, 1.3), life * rr(.65, 1.3), alpha * rr(.7, 1.1), col || pick(), o.drag ?? 1.7, o.buoy ?? .05, o.heat || 0, o.ground || 0, o.fade ?? .1);
+    }
+  }
+  function chips(p, n, vel, size, dir, up = 1) {
+    n = Math.round(n * T.k);
+    for (let i = 0; i < n; i++) {
+      const g = rr(.42, .78), w = rr(.97, 1.03), s = size * (R() < .12 ? 2.1 : rr(.45, 1.2));
+      const dx = dir ? dir[0] : 0, dy = dir ? dir[1] : 0, dz = dir ? dir[2] : 0, k = vel * rr(.25, 1);
+      crumbs.add(p[0] + S() * .15, p[1] + S() * .15, p[2] + S() * .15, dx * k + S() * vel * .5, dy * k + R() * vel * .6 * up, dz * k + S() * vel * .5, s, g * w, g * .97, g * .92);
+    }
+  }
+  function sparks(p, n, vel, dir, hot = 1) {
+    n = Math.round(n * T.k);
+    for (let i = 0; i < n; i++) {
+      const d = dir || [0, .4, 0], k = vel * rr(.3, 1);
+      glow.add(SPARK, p[0], p[1], p[2], d[0] * k + S() * k * .7, d[1] * k + S() * k * .7 + k * .25, d[2] * k + S() * k * .7, rr(.008, .02), 6 * hot, 3.4 * hot, 1.3 * hot, rr(.25, .9));
+    }
+  }
+  /** pyroclastic ring: heavy dust hugging the street and rolling outwards from (x,z) */
+  function groundRing(x, z, r0, speed, n, size, alpha) {
+    n = Math.max(3, Math.round(n * T.k * smoke.room())); const a0 = R() * 6.283;
+    for (let i = 0; i < n; i++) {
+      const a = a0 + i / n * 6.283 + S() * .25, c = Math.cos(a), s = Math.sin(a), k = speed * rr(.55, 1.15), q = r0 * rr(.7, 1.1), z0 = size * rr(.6, 1.2);
+      smoke.add(x + c * q, z0 * .35, z + s * q, c * k, rr(0, .5), s * k, z0, size * rr(.45, .9), rr(3.5, 7.5), alpha * rr(.7, 1), pick(), rr(.75, 1.15), rr(.02, .1), 0, 1, .25);
+    }
+  }
+
+  // -- event intake ----------------------------------------------------------------------------
+  function cell(p, kind, s, v) {
+    const k = kind + (Math.round(p[0] / 3) + 64) * 65536 + (Math.round(p[1] / 3) + 8) * 256 + Math.round(p[2] / 3) + 64;
+    let c = cells.get(k);
+    if (!c) { if (cells.size > 220) return; cells.set(k, c = { kind, p: [p[0], p[1], p[2]], s: 0, n: 0, v: [0, 0, 0], m: 0 }); }
+    c.n++; c.s += s; if (s > c.m) { c.m = s; c.p[0] = p[0]; c.p[1] = p[1]; c.p[2] = p[2]; }
+    if (v) for (let i = 0; i < 3; i++) c.v[i] += (v[i] || 0);
+  }
+  const K_DUST = 1e7, K_POW = 2e7, K_IMP = 3e7, K_CRACK = 4e7, K_BALL = 5e7;
+
+  function event(ev) {
+    switch (ev.e) {
+      case 'dust': cell(ev.p, K_DUST, ev.s ?? .4, ev.v); break;
+      case 'powder': cell(ev.p, K_POW, ev.s ?? .5); break;
+      case 'crack': cell(ev.p, K_CRACK, ev.f ?? .3); break;
+      case 'impact': cell(ev.p, ev.m === 'ball' ? K_BALL : K_IMP, ev.f ?? .3); if (ev.p[1] < 2.5) groundE += (ev.f || 0) * (ev.m === 'prop' ? .2 : 1); break;
+      case 'creak': puff(ev.p, .5 * (ev.f ?? .5), .3, .15, .22, .2, 1.6, .4, null, { vy: -.7, buoy: -.5 }); break; // grit trickling from a joint
+      case 'glass': { const i = world.paneInfo && world.paneInfo(ev.id); if (i && i.c) glass.shatter(i.c, ev.p, ev.v, ev.imp); break; }
+      case 'blast': blasts.push(ev); break;
+      case 'lance': lance(ev); break;
+      case 'winchOn': sparks(ev.p, 14, 4, null, 1); puff(ev.p, 2, .1, .4, .2, .5, .9, .4); break;
+      case 'hit': hit(ev); break;
+      case 'cut': cut(ev.pts); break;
+      case 'c4': break;
+      case 'propBreak': chips(ev.p, 7, 2.2, .07, null); puff(ev.p, 1, .3, .4, .35, .5, 1.2, .35); break;
+      case 'rebarSnap': if (ev.p) sparks(ev.p, 8, 4); break;
+      case 'muzzle': muzzle(ev.p, ev.d); break;
+    }
+  }
+  // A packed building can fire dozens of charges in one frame: neighbours merge into one bigger
+  // blast, a handful get the full treatment and the rest only flash.
+  const blasts = [];
+  function flushBlasts() {
+    if (!blasts.length) return; const out = [];
+    for (const b of blasts) { const near = blasts.length > 6 && out.find(o => Math.hypot(o.p[0] - b.p[0], o.p[1] - b.p[1], o.p[2] - b.p[2]) < 3.4); if (near) { near.r = Math.min(7, Math.cbrt(near.r ** 3 + b.r ** 3 * .5)); near.k = Math.min(1, near.k + .06); } else out.push({ ...b }); }
+    blasts.length = 0; out.sort((a, b) => b.r - a.r); recent = Math.min(24, recent + out.length); const crowd = Math.min(1, 7 / recent + .25);
+    out.forEach((b, i) => { if (i < 5) blast(b, crowd); else { const p = b.p; glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, b.r * 1.6, 8, 5, 2.4, .16, b.r * 4); if (i < 14) { sparks(p, 8, 12, null, 1.4); chips(p, 6, 10, .08, null); } groundE += .25; } });
+  }
+  let recent = 0;
+  /** thermal lance: white-hot contact, a fountain of sparks, slag that drips and bounces */
+  function lance(ev) {
+    const p = ev.p, n = ev.n || [0, 1, 0]; glow.add(FLASH, p[0] + n[0] * .06, p[1] + n[1] * .06, p[2] + n[2] * .06, 0, 0, 0, rr(.4, .75), 7, 3.6, 1.2, .09); sparks(p, 7, 5.5, n, 1.5);
+    const m = Math.round(3 * T.k); for (let i = 0; i < m; i++) glow.add(SPARK, p[0] + S() * .1, p[1] - .05, p[2] + S() * .1, n[0] * rr(.2, 1) + S() * .4, rr(-1.2, .2), n[2] * rr(.2, 1) + S() * .4, rr(.02, .05), 7, 2.6, .5, rr(.7, 1.5));
+    if (R() < .3) puff(p, 1, .06, .3, .16, .6, 1.5, .3, CHAR, { up: 1.1, buoy: .7 });
+  }
+  function hit(ev) {
+    const p = ev.p, n = ev.n || [0, 1, 0], k = Math.max(.08, ev.k ?? .3);
+    if (ev.tool === 'cut') { sparks(p, 26, 7, n, 1.4); glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, .7, 5, 2.2, .7, .16); puff(p, 3, .15, .5, .3, .8, 1.4, .4, STEAM, { up: .8, buoy: .5 }); return; }
+    if (ev.tool === 'c4') { puff(p, 1, .05, .2, .14, .3, .5, .35); return; }
+    chips(p, 7 + k * 34, 2.4 + k * 7, .035 + k * .05, n);
+    sparks(p, 3 + k * 16, 3 + k * 6, n, .8);
+    puff(p, 2.5 + k * 8, .1 + k * .35, .5 + k * 1.6, .28 + k * .75, .7 + k * 1.3, 1.3 + k * 1.6, .62, null, { vx: n[0] * (1 + k * 3), vy: n[1] * (1 + k * 3), vz: n[2] * (1 + k * 3), drag: 2.6 });
+    if (k > .8) { glow.add(RING, p[0], p[1], p[2], 0, 0, 0, .4, 1.1, .95, .75, .3, 16); groundE += .5; }
+    addShake(.04 + k * k * .5, p);
+  }
+  function cut(pts) {
+    if (!pts || !pts.length) return; const n = Math.min(pts.length, 10);
+    for (let i = 0; i < n; i++) { const p = pts[Math.floor(i * pts.length / n)]; sparks(p, 7, 4.5, null, 1.3); if (R() < .5) puff(p, .8, .05, .25, .2, .5, 1.1, .3, STEAM, { up: .7, buoy: .5 }); }
+    const m = pts[pts.length >> 1]; glow.add(FLASH, m[0], m[1], m[2], 0, 0, 0, .55, 4, 1.7, .5, .12);
+  }
+  function blast(ev, crowd = 1) {
+    const p = ev.p, k = Math.max(.15, ev.k ?? .6), r = Math.max(1, ev.r || 3) * (.55 + k * .35), q = r / 3;
+    glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, r * 2.6, 9, 6, 3, .13, r * 6);
+    glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, r * 1.2, 5, 2, .5, .42, 0);
+    glow.add(RING, p[0], p[1], p[2], 0, 0, 0, r * .4, .9, .8, .68, .36, r * 11);
+    if (p[1] < 5) glow.add(GROUND, p[0], .12, p[2], 0, 0, 0, r * .5, .55, .48, .4, .5, r * 11);
+    puff(p, 9 * Math.min(1.5, q + .3), r * .22, 5.5 * q + 1, r * .34, r * 1.0, 1.0, .95, CHAR, { heat: 1.05, drag: 4.2, up: 2, fade: .02 }); // fireball that burns out to grey
+    puff(p, 8 * crowd, r * .3, 4 * q + 1, r * .36, r * .55, 3.4, .72, SOOT, { drag: 2.8, buoy: .9, up: 2.4, fade: .1 });
+    puff(p, 13 * crowd, r * .5, 8 * q + 2, r * .42, r * .6, 5, .8, null, { drag: 2.5, up: 2, buoy: .08, fade: .07 });
+    sparks(p, 46 * Math.min(1.4, q), 13 + 8 * k, null, 1.5);
+    chips(p, 60 * crowd * Math.min(1.6, q), 11 + 8 * k, .085, null, 1.3);
+    if (p[1] < 9) groundRing(p[0], p[2], r * .5, 9 * q + 4, 12 * crowd, r * .5, .55);
+    addShake((.55 + k * .8) * crowd, p);
+  }
+  /** smoke kicked up around the muzzle, just below the lens */
+  function muzzle(o, d) {
+    const cam = world.three.camera; v0.set(0, -1, 0).applyQuaternion(cam.quaternion); const tan = Math.tan((cam.fov || 22) * Math.PI / 360), D = 12, h = D * tan;
+    const p = [o[0] + d[0] * D + v0.x * h * 1.0, o[1] + d[1] * D + v0.y * h * 1.0, o[2] + d[2] * D + v0.z * h * 1.0];
+    if (p[1] < 1) return;
+    glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, h * .8, 5, 2.6, .9, .12);
+    for (let i = 0; i < 6; i++) smoke.add(p[0] + S() * h * .3, p[1] + S() * h * .1, p[2] + S() * h * .3, d[0] * rr(1, 7) + S() * .4, rr(.1, .7), d[2] * rr(1, 7) + S() * .4, h * rr(.12, .26), h * .5, rr(.35, .8), .42, STEAM, 3, .3, 0, 0, .03);
+    shake += .16;
+  }
+
+  // -- turning merged cells into particles -------------------------------------------------------
+  function flush() {
+    if (!cells.size) return;
+    const list = [...cells.values()]; cells.clear();
+    if (list.length > T.cells) { list.sort((a, b) => b.s * (b.kind === K_CRACK ? .4 : 1) - a.s * (a.kind === K_CRACK ? .4 : 1)); }
+    const N = Math.min(list.length, T.cells), crowd = Math.min(1, 6 / Math.max(6, N) + .3);
+    // sustained collapse: a steady trickle of thinner puffs, so the breaking pieces stay in view
+    budgeted = true; thin = .45 + .55 * Math.min(1, tokens / (T.rate * .6));
+    for (let i = 0; i < N; i++) {
+      const c = list[i], p = c.p, s = Math.min(1.8, c.m + (c.s - c.m) * .25), v = c.v.map(x => x / c.n);
+      switch (c.kind) {
+        case K_DUST: puff(p, (1 + s * 3.4) * crowd, .5 + s, .5 + s * 1.2, .55 + s * 1.25, .6 + s * 1.0, 2.6 + s * 3, .34 + s * .26, null, { vx: v[0] * .5, vy: v[1] * .35, vz: v[2] * .5, buoy: .06 }); break;
+        case K_POW: puff(p, (2 + s * 5) * crowd, .35 + s * .5, 1.2 + s * 2.4, .5 + s * 1.0, .9 + s * 1.3, 2.4 + s * 3, .72, null, { up: 1, drag: 2.4 }); chips(p, 4 + s * 12, 2 + s * 3, .05 + s * .03, null); break;
+        case K_IMP:
+          if (s < .08) break;
+          puff(p, (.6 + s * 3.5) * crowd, .3 + s, .6 + s * 2, .4 + s * 1.3, .6 + s * 1.3, 2 + s * 3, .3 + s * .35, null, { drag: 2, ground: p[1] < 2 ? 1 : 0 });
+          chips(p, s * 13, 1.5 + s * 4, .045 + s * .05, null);
+          if (s > .55 && p[1] < 2.5) groundRing(p[0], p[2], 1 + s, 3 + s * 4, 6 * crowd, 1 + s * 1.1, .42);
+          if (jolt > 0) { const a = s * s * .16; jolt -= a; addShake(a, p); } break;
+        case K_BALL: puff(p, 3 + s * 8, .4, 1.5 + s * 4, .5 + s * .9, 1 + s * 1.2, 2 + s * 2, .66, null, { drag: 2.6 }); chips(p, 10 + s * 34, 4 + s * 9, .06 + s * .04, null); if (p[1] > .6) sparks(p, 6 + s * 22, 5 + s * 9, null, 1); addShake(.1 + s * .5, p); break;
+        case K_CRACK: puff(p, .5 + s * 1.6, .2, .5 + s, .2 + s * .35, .4, 1.1 + s, .45, null, { vy: -.4 }); if (s > .25) chips(p, 1 + s * 5, 1.2 + s * 2, .035 + s * .03, null); break;
+      }
+    }
+    budgeted = false;
+    for (let i = N; i < list.length; i++) if (list[i].p[1] < 4) groundE += list[i].s * .12;
+  }
+  /** a lot of mass meeting the street: let the dust wave travel out in a few pulses */
+  function collapseDust(dt) {
+    ringCd -= dt; groundE *= Math.exp(-1.1 * dt);
+    if (groundE > 1.6 && ringCd <= 0) {
+      const e = Math.min(1, groundE / 14), ring = .5 + e * 1.0; ringCd = .34 - e * .1;
+      groundRing(S() * 2, S() * 2, 8 + e * 4, 4 + e * 9, 10 + e * 13, 1.7 + e * 2.1, .42 + e * .24);
+      if (e > .35) puff([S() * 6, 1.5 + e * 1.5, S() * 6], 1 + e * 2.5, 3 + e * 2, 1 + e * 1.5, 1.8 + e * 1.6, 1 + e, 5 + e * 3, .32 + e * .15, null, { up: .8 + e, drag: .8, buoy: .08, fade: .4 });
+      groundE *= .62; if (jolt > 0) { jolt -= e * .2; shake += e * .2 * ring; }
+    }
+  }
+
+  let quake = null, qAmp = 0;
+  function quakeDust(t) { // the street shivers: low dust along the plot, grit sifting off the building
+    if (!quake) return; const a = qAmp * (.5 + .7 * Math.min(1, quake.res || 0));
+    if (R() < t * 16 * a) { const g = R() * 6.283, r = rr(9, 20); puff([Math.cos(g) * r, .3, Math.sin(g) * r], 2, 1.4, .5, .5 + a, .7, 1.8, .34, null, { up: .5, ground: 1 }); }
+    if (a > .3 && R() < t * 10 * a) puff([S() * 7, rr(3, 22), S() * 7], 1, .6, .3, .3, .4, 1.6, .3, null, { vy: -.8, buoy: -.4 });
+    if (a > .45 && R() < t * 8) chips([S() * 9, .1, S() * 9], 3, 2.4, .05, null, 1.4);
+  }
+  const api = {
+    event,
+    /** stats.quake while the shaker runs, else null */
+    setQuake(q, amp) { quake = q; qAmp = amp || 0; },
+    muzzle(o, d) { muzzle(o, d); },
+    setTimeScale(s) { scale = s; },
+    setLoadView(b) { dimTo = b ? .17 : 1; },
+    setQuality(q) { T = TIER[q] || TIER.med; smoke.limit = T.smoke; smoke.fillBudget = T.fill; glow.limit = T.glow; crumbs.limit = T.crumbs; glass.limit = T.glass; glass.perFrame = T.panes;
+      smoke.n = Math.min(smoke.n, T.smoke); glow.n = Math.min(glow.n, T.glow); crumbs.head %= T.crumbs; glass.head %= T.glass; },
+    /** dt is real seconds; the effects follow the game's time scale themselves */
+    update(dt) {
+      // follow the wall clock even when frames are long, or dust would outlast the collapse on slow devices
+      const now = performance.now(); if (lastNow) dt = Math.min(.3, Math.max(dt, (now - lastNow) / 1000)); lastNow = now;
+      tokens = Math.min(T.rate * .6, tokens + T.rate * dt); jolt = Math.min(.5, jolt + dt * .45); readSun(); dim += (dimTo - dim) * Math.min(1, dt * 7); smoke.uni.dim.value = glass.uni.dim.value = dim;
+      const t = dt * Math.max(0, scale === 0 ? 0 : .25 + scale * .75); // dust runs a touch quicker than slow-mo concrete
+      recent *= Math.exp(-dt * 1.6); flushBlasts(); quakeDust(t); flush(); collapseDust(t); time += t;
+      const cam = world.three.camera; cam.updateMatrixWorld();
+      if (t > 0) for (let n = Math.ceil(t / .05), i = 0; i < n; i++) { crumbs.update(t / n); glass.update(t / n); glow.update(t / n); }
+      smoke.update(t, cam, time);
+      crumbs.mesh.material.color.setScalar(.15 + .85 * dim); if (dim < .5) crumbs.mesh.count = Math.ceil(crumbs.count * .35); // load view: keep the structure readable
+      if (shake > .012 && world.shake) { world.shake(Math.min(1.5, shake)); } shake = 0;
+    },
+    clear() { cells.clear(); blasts.length = 0; quake = null; groundE = 0; shake = 0; smoke.clear(); glow.clear(); crumbs.clear(); glass.clear(); },
+    get counts() { return { smoke: smoke.n, fill: smoke.fill, glow: glow.n, crumbs: crumbs.count, glass: glass.count, moving: crumbs.act.length + glass.act.length }; },
+  };
+  api.setQuality('high');
+  return api;
+}

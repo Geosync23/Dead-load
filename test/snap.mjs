@@ -1,0 +1,5 @@
+// largest per-step jump of any chunk's world position / colour, at the step it detaches vs just before
+import {Sim,ready} from '../src/sim/sim.js';await ready();const b=process.argv[2];const m=new Sim(b,1,'med');
+const cols=[...new Set([...m.sn].filter(i=>i&&m.els[m.eid[i]]?.floor===0&&m.els[m.eid[i]].type==='col').map(i=>m.eid[i]))];for(const id of [...m.sn])if(cols.slice(0,Math.ceil(cols.length*.55)).includes(m.eid[id]))m.knock(id,'cut');
+let prev=new Map(),D=[],U=[],M=[];const t0=performance.now();for(let k=0;k<700&&performance.now()-t0<45000;k++){m.step();m.frame();const now=new Map();for(let i=1;i<m.S.n;i++){if(!m.S.alive[i])continue;const s=m.S.isl[i],p=m.nodePos(i,[0,0,0]),v=m.vutil[i];const q=prev.get(i);if(q&&q[0]===0&&s){D.push(Math.hypot(p[0]-q[1][0],p[1]-q[1][1],p[2]-q[1][2]));U.push(Math.abs(v-q[2]));}now.set(i,[s,p.slice(),v]);}prev=now;}
+const P=(a,f)=>{a.sort((x,y)=>x-y);return(a[Math.floor(a.length*f)]||0).toFixed(3)};console.log(b,'detached',D.length,'jump m p50',P(D,.5),'p95',P(D,.95),'max',P(D,.9999),'| colour jump p50',P(U,.5),'p95',P(U,.95),'max',P(U,.9999));

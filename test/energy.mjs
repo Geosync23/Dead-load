@@ -1,0 +1,6 @@
+import {Sim,ready} from '../src/sim/sim.js';await ready();const mode=process.argv[2],m=new Sim('stilts',1,'med');
+const F=+(mode.match(/f(\d+)/)||[])[1];if(F)m.world.integrationParameters.contact_natural_frequency=F;const E=+(mode.match(/e(\d+)/)||[])[1];if(E)m.world.integrationParameters.normalizedAllowedLinearError=E/1000;if(mode.includes('L'))m.stepLinks=()=>{};if(mode.includes('L'))m.newLinks=()=>{m.latent=[]};
+if(mode.includes('R'))m.noRest=true;if(mode.includes('I'))m.world.numSolverIterations=6;if(mode.includes('D'))m.solveDynamic=()=>{};
+for(const id of [...m.sn])if(m.els[m.eid[id]]?.floor===0&&m.els[m.eid[id]].type==='col'&&m.S.c[id*3]>0)m.knock(id,'cut');
+let l='';const t0=performance.now();for(let i=0;i<1000&&performance.now()-t0<50000;i++){m.step();m.frame();if(i%125===124){let vm=0,top=0;for(let s=1;s<m.slotHi;s++){const r=m.slots[s];if(r&&r.kind==='isl'&&!r.asleep){const v=Math.hypot(...r.v);if(v>vm)vm=v;top=Math.max(top,r.cw?.[1]||0);}}l+=` ${i/60|0}s aw${m.awake} mv${m.moving} v${vm.toFixed(0)} top${top.toFixed(0)} ${m.stepMs.toFixed(0)}ms|`;}}
+let M=0;for(let i=1;i<m.S.n;i++)if(m.S.alive[i])M+=m.S.m[i];console.log(mode,l,'mass',(M/m.mass0).toFixed(2),'bodies',m.bodies);

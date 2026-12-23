@@ -1,0 +1,20 @@
+{
+ "type": "module",
+ "name": "demolition",
+ "version": "1.0.0",
+ "description": "",
+ "main": "index.js",
+ "scripts": {
+  "worker": "esbuild src/sim/worker.js --bundle --format=iife --outfile=vendor/sim-worker.js",
+  "start": "node serve.mjs 8080"
+ },
+ "keywords": [],
+ "author": "",
+ "license": "ISC",
+ "dependencies": {
+  "@dimforge/rapier3d-compat": "^0.21.0",
+  "@dimforge/rapier3d-simd-compat": "^0.21.0",
+  "esbuild": "^0.28.2",
+  "three": "^0.188.0"
+ }
+}

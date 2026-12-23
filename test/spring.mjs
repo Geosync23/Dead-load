@@ -1,0 +1,7 @@
+import {Sim,ready} from '../src/sim/sim.js';await ready();const mode=process.argv[2],g=(k,d)=>{const m=mode.match(new RegExp(k+'([\\d.]+)'));return m?+m[1]:d};
+globalThis.TW=w=>{const p=w.integrationParameters;p.contact_natural_frequency=g('f',14);p.contact_damping_ratio!==undefined;try{if(g('d',0))p.contact_damping_ratio=g('d',5)}catch(e){console.log('nod')}w.numSolverIterations=g('i',3);w.numInternalPgsIterations=g('p',1);};
+const m=new Sim(process.argv[3]||'stilts',1,'med');for(const id of [...m.sn])if(m.els[m.eid[id]]?.floor===0&&m.els[m.eid[id]].type==='col'&&m.S.c[id*3]>0)m.knock(id,'cut');
+let up=0,deep=0,n=0,dn=0,ms=0,big=0,k=0,start=0;const t0=performance.now();for(let i=0;i<620&&performance.now()-t0<48000;i++){m.step();m.frame();if(m.standing<.3&&!start)start=i;if(!start)continue;k++;ms+=m.prof[0];
+ for(let s=1;s<m.slotHi;s++){const r=m.slots[s];if(r?.kind==='isl'&&!r.asleep){n++;if(r.v[1]>.8&&(r.cw?.[1]||9)<9){up++;if(r.v[1]>3)big++;}}}
+ if(i%12===0)for(let s=1;s<m.slotHi;s++){const r=m.slots[s];if(r?.kind!=='isl'||r.nodes.length>3||r.asleep)continue;const co=m.col[r.nodes[0]];let d=0;m.world.contactPairsWith(co,o=>m.world.contactPair(co,o,mf=>{for(let q=0;q<mf.numContacts();q++)d=Math.min(d,mf.contactDist(q));}));dn++;if(d<-.05)deep++;}}
+console.log(mode,'steps',k,'rising%',(up/n*100).toFixed(1),'fast-rising%',(big/n*100).toFixed(2),'deep>5cm%',(deep/dn*100).toFixed(1),'phys ms',(ms/k).toFixed(1),'bodies',m.bodies,'awake',m.awake,'top',m.topY.toFixed(1));

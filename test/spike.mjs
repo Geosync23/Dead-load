@@ -1,0 +1,5 @@
+import {Sim,ready} from '../src/sim/sim.js';await ready();const m=new Sim('needle',1,'med');const T={};for(const k of['islands','detach','replace','contacts','solveStatic','solveDynamic','newLinks','stepLinks','shock','removeNode','collider','breakBond','sync','evict','chunkState','lists']){const f=m[k].bind(m);m[k]=(...a)=>{const t=performance.now();const r=f(...a);const o=T[k]||(T[k]=[0,0]);o[0]+=performance.now()-t;o[1]++;return r;};}
+const ws=m.world.step.bind(m.world);m.world.step=q=>{const t=performance.now();ws(q);T.phys=[performance.now()-t,1];};
+m.cmd({c:'c4fill',mode:'max',size:.5});m.cmd({c:'c4group',by:'floorsUp',n:4});m.cmd({c:'boom',delays:{1:0,2:.6,3:1.2,4:1.8},stagger:0});const L=[];
+for(let i=0;i<220;i++){for(const k in T)delete T[k];const t=performance.now();m.step();m.frame();L.push([performance.now()-t,i,JSON.stringify(Object.fromEntries(Object.entries(T).filter(([,v])=>v[0]>4).map(([k,v])=>[k,[v[0]|0,v[1]]])))]);}
+L.sort((a,b)=>b[0]-a[0]);for(const l of L.slice(0,6))console.log(l[0]|0,l[1],l[2]);

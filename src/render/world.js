@@ -1,0 +1,124 @@
+// Dead Load renderer: public facade described in CONTRACT.md. Glue only, the work happens in the sibling modules.
+import * as THREE from 'three';
+import { U } from './materials/glsl.js';
+import { createChunks, slotTransform } from './chunks.js';
+import { createSky } from './sky.js';
+import { buildCity } from './city.js';
+import { createProps } from './props.js';
+import { createGlass } from './glass.js';
+import { createRebar } from './rebar.js';
+import { createBalls, createCrane, createCharges, createTips, createCuts } from './balls.js';
+import { createWeights, createWinch } from './gear.js';
+import { createPost } from './post.js';
+import { createCameraRig } from './camera.js';
+
+const SHADOW = { low: 1024, med: 2048, high: 2048 };
+
+export async function createWorld(canvas, { quality = 'high' } = {}) {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(1); renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.info.autoReset = false; renderer.setClearColor(0xe7cfb4);
+  const scene = new THREE.Scene(), rig = createCameraRig(), camera = rig.cam; scene.matrixAutoUpdate = false;
+  const breathe = () => new Promise(r => setTimeout(r, 0));   // let the loading screen paint between heavy steps
+
+  const sky = createSky(renderer, scene); await breathe();
+  const city = buildCity(scene); await breathe();
+  sky.bakeCityShadow(city.meshes);
+  const chunks = createChunks(scene), props = createProps(scene), glass = createGlass(scene, chunks), rebar = createRebar(scene, chunks);
+  const balls = createBalls(scene), crane = createCrane(scene), weights = createWeights(scene), winch = createWinch(scene), charges = createCharges(scene), tips = createTips(scene), cuts = createCuts(scene), post = createPost(renderer);
+
+  // the building sits on layer 1 as well during x-ray, so the frozen beauty mesh keeps casting its shadow while hidden from view
+  sky.sun.shadow.camera.layers.enable(0); sky.sun.shadow.camera.layers.enable(1);
+
+  rig.setCaster((o, d, min) => chunks.raycast(o, d, min));
+
+  let info = { height: 20, footprint: [16, 16] }, tier = quality, W = 1, H = 1, dpr = 1, frame = 0, shadowDirty = true, shadowHold = 0;
+  let load = false, scanT = 0;                      // x-ray blend 0..1
+  const stat = { ema: 16, slow: 0, fast: 0, cool: 0, ceil: 1 };
+
+  function setQuality(q) {
+    tier = SHADOW[q] ? q : 'high'; const t = post.setTier(tier); sky.fitShadow(info.height, info.footprint, SHADOW[tier]); shadowDirty = true; stat.ceil = 1; post.setScale(1); resize(W, H, dpr); void t;
+  }
+  function resize(w, h, d = window.devicePixelRatio || 1) {
+    W = Math.max(1, w); H = Math.max(1, h); dpr = d; const k = Math.min(d, post.TIERS[tier].dpr);
+    renderer.setPixelRatio(k); renderer.setSize(W, H, false); U.uViewH.value = H * k; post.resize(Math.round(W * k), Math.round(H * k)); rig.resize(W, H);
+  }
+  /** keep the frame time: nudge internal resolution, the canvas (and HUD) stay crisp */
+  function adapt(dt) {
+    if (dt <= 0 || dt > 0.12) return; stat.ema += (dt * 1000 - stat.ema) * 0.06; if (stat.cool > 0) { stat.cool -= dt; return; }
+    if (stat.ema > 20.5) { stat.slow += dt; stat.fast = 0; } else if (stat.ema < 17.6) { stat.fast += dt; stat.slow = 0; } else stat.slow = stat.fast = 0;
+    const floor = Math.min(1, Math.max(0.55, 0.8 / renderer.getPixelRatio()));   // never softer than 0.8 device px per css px
+    if (stat.slow > 0.6 && post.scale > floor + 0.01) { stat.ceil = Math.min(stat.ceil, post.scale * 0.97); post.setScale(Math.max(floor, post.scale * 0.86)); stat.slow = 0; stat.cool = 1.0; }
+    else if (stat.fast > 5 && post.scale < stat.ceil - 0.02) { post.setScale(Math.min(stat.ceil, post.scale * 1.08)); stat.fast = 0; stat.cool = 1.5; }
+  }
+  function setPasses() {
+    const x = scanT; const on = x > 0, full = x >= 1;
+    chunks.solid.visible = chunks.ghost.visible = on; chunks.mesh.layers.set(full ? 1 : 0);
+    U.uScan.value = !on ? -1e3 : full ? 1e3 : -0.5 + (info.height + 6) * x; U.uLoad.value = x * x * (3 - 2 * x);
+    props.mesh.visible = props.tris > 0 && !full;
+  }
+  // panes only fade (they are nearly invisible in x-ray), so they never take part in the scan sweep
+  glass.mesh.material.uniforms.uScan = { value: -1e3 };
+
+  const world = {
+    three: { scene, camera, renderer }, city: city.group, sun: sky.sun, envTint: new THREE.Color(0.62, 0.74, 0.92), camera: null,
+    load(built) {
+      info = built.info; const pal = info.palette || {}; const set = (u, h) => { if (h !== undefined) U[u].value.set(h); }; set('uExt', pal.ext); set('uAcc', pal.acc); set('uInt', pal.int);
+      U.uFoot.value.set(info.footprint[0] / 2, info.footprint[1] / 2); U.uTopY.value = built.floorsY?.length > 1 ? Math.max(...built.floorsY) : info.height;
+      chunks.load(built); props.load(built.props || [], chunks.cover); glass.load(built.panes || []); rebar.clear(); balls.clear(); charges.clear(); cuts.clear(); tips.set([]); crane.set(null); weights.clear(); winch.set(null);
+      sky.fitShadow(info.height, info.footprint, SHADOW[tier]); shadowDirty = true; setPasses();
+      try { chunks.mesh.material = chunks.nearMat; renderer.compile(scene, camera); chunks.mesh.material = chunks.farMat; renderer.compile(scene, camera); } catch { /* compile is only a warm-up */ }
+    },
+    appendGeo(geo) { chunks.append(geo); shadowDirty = true; },
+    setBodies(a, slots) {
+      const b = chunks.bodies, n = Math.min(slots * 8, a.length, b.length); let i = 0; while (i < n && b[i] === Math.fround(a[i])) i++;
+      if (i === n) return; chunks.setBodies(a, slots); shadowDirty = true;
+    },
+    setChunks(a) { chunks.setChunks(a); shadowDirty = true; },
+    event(ev) {
+      switch (ev.e) {
+        case 'glass': glass.hide(ev.id); break;
+        case 'rebar': rebar.add(ev); break;
+        case 'rebarSnap': rebar.snap(ev.id); break;
+        case 'ball': (ev.kind === 'weight' ? weights : balls).add(ev); break;
+        case 'ballGone': balls.remove(ev.id); weights.remove(ev.id); break;
+        case 'propBreak': props.hide(ev.id); shadowDirty = true; break;
+        case 'c4': charges.add(ev); break;
+        case 'c4g': charges.regroup(ev.id, ev.g); break;
+        case 'c4ghost': charges.ghost(ev.list || [], ev.g); break;
+        case 'boomGroup': charges.arm(ev.g); break;
+        case 'c4off': charges.remove(ev.id); break;
+        case 'tips': tips.set(ev.list || []); break;
+        case 'down': tips.set([]); break;
+        case 'cut': if (ev.pts?.length > 1) cuts.add(ev.pts); break;
+      }
+    },
+    setWreck(w) { crane.set(w); shadowDirty = shadowDirty || !!w; },
+    setWinch(w) { winch.set(w); },
+    setLoadView(b) { load = !!b; }, get loadView() { return load; },
+    setTips(b) { tips.show(!!b); },
+    setQuality, resize,
+    render(dt = 0.016) {
+      dt = Math.min(Math.max(dt, 0), 0.1); U.uTime.value = (U.uTime.value + dt) % 3600; frame++; adapt(dt); rig.update(dt); tips.update(dt); cuts.update();
+      rebar.update(dt); charges.update(); const want = load ? 1 : 0; if (scanT !== want) { scanT = load ? Math.min(1, scanT + dt / 0.55) : Math.max(0, scanT - dt / 0.40); setPasses(); }
+      // shadows: every frame while things move on high, every other frame below, not at all when nothing moves
+      if (shadowDirty && scanT < 1 && (tier === 'high' || (frame & 1) || shadowHold < 1)) { sky.sun.shadow.needsUpdate = true; shadowDirty = false; shadowHold = 20; } else shadowHold--;
+      const cl = rig.closeness; chunks.mesh.material = cl > 0.02 ? chunks.nearMat : chunks.farMat;
+      renderer.info.reset(); post.render(scene, camera, rig.dist, Math.max(26, info.height * 0.75 + 12) * (1 - cl) + 11 * cl, cl);
+      world.stats.calls = renderer.info.render.calls; world.stats.tris = renderer.info.render.triangles; world.stats.scale = post.scale; world.stats.ms = stat.ema;
+    },
+    stats: { calls: 0, tris: 0, scale: 1, ms: 16, city: city.detail },
+    shake(a) { rig.shake(a); },
+    focus(b, instant) { rig.focus(b, instant); },
+    orbit: (x, y) => rig.orbit(x, y), pan: (x, y) => rig.pan(x, y), zoom: (f, x, y) => rig.zoom(f, x, y), resetView: () => rig.home(),
+    /** close-up view (CONTRACT2 section 5) */
+    closeTo: (p, n) => rig.closeTo(p, n), move: (f, r, u) => rig.move(f, r, u), get closeness() { return rig.closeness; },
+    setQuake(a) { rig.setQuake(a); },
+    ray(x, y) { const o = camera.position, v = new THREE.Vector3(x, y, 0.5).unproject(camera).sub(o).normalize(); return { o: [o.x, o.y, o.z], d: [v.x, v.y, v.z] }; },
+    slotPoint(cid, p) { const c = chunks.chunks, i = cid * 8; return slotTransform(chunks.bodies, c[i] | 0, p[0] + c[i + 4], p[1] + c[i + 5], p[2] + c[i + 6], [0, 0, 0]); },
+    paneInfo: id => glass.info(id),
+    rig, _debug: { chunks, props, glass, rebar, balls, charges, post, U, sky },
+  };
+  world.camera = { orbit: world.orbit, pan: world.pan, zoom: world.zoom, resetView: world.resetView };
+  post.setTier(tier); sky.fitShadow(info.height, info.footprint, SHADOW[tier]);
+  return world;
+}

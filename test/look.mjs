@@ -1,0 +1,11 @@
+import {createRequire} from 'module';import {spawn} from 'child_process';const pw=createRequire(import.meta.url)('playwright');const port=9850,srv=spawn('node',['serve.mjs',port],{stdio:'ignore'});await new Promise(r=>setTimeout(r,400));
+const br=await pw.chromium.launch(),pg=await(await br.newContext({viewport:{width:620,height:700}})).newPage(),L=new Set();pg.on('console',m=>['error','warning'].includes(m.type())&&!/ReadPixels/.test(m.text())&&L.add(m.text().slice(0,300)));pg.on('pageerror',e=>L.add('PAGEERR '+e.stack.slice(0,300)));
+await pg.addInitScript(()=>{localStorage.setItem('deadload.building','twins');localStorage.setItem('deadload.quality','med')});await pg.goto(`http://localhost:${port}/`);await pg.waitForFunction(()=>{const b=document.querySelector('.t-start');return b&&!b.disabled},null,{timeout:45000});
+await pg.evaluate(()=>{document.querySelector('.t-start').click();document.getElementById('hud').style.opacity=0});const S=async(n,js,ms)=>{await pg.evaluate(js);await pg.waitForTimeout(ms);await pg.screenshot({path:`shots/l${n}.png`});};await pg.waitForTimeout(2500);
+await S(1,"__game.world.closeTo([-9.2,2,3],[0,0,1]);__game.host.send({c:'c4fill',mode:'corners',floors:'low3',g:4,size:.5})",4000);
+await S(2,"__game.world.resetView();document.querySelector('[data-do=load]').click();__game.host.send({c:'boom'})",7500);
+await S(3,"document.querySelector('[data-do=load]').click();__game.start('garage')",4000);
+await S(4,"__game.host.send({c:'quake',on:true,amp:1,freq:2});__game.host.send({c:'c4fill',mode:'columns',floors:'low3',size:.4});__game.host.send({c:'boom'})",9000);
+await S(5,"__game.host.send({c:'quake',on:false});__game.world.closeTo([4,2.5,8],[0,0,1])",5000);
+await S(6,"__game.start('viaduct');0",3500);await S(6,"__game.host.send({c:'drop',o:[8,40,0],d:[0,-1,0],mass:1,height:14});__game.host.send({c:'winch',o:[-12,3,30],d:[0,0,-1],power:.25});__game.host.send({c:'winchTo',p:[-9,1.5,14]});",700);
+console.log([...L].join('\n'),'errors',L.size);await br.close();srv.kill();

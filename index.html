@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dead Load</title>
+<meta name="claude:search" content="Dead Load is a browser game about demolishing concrete buildings with a live structural load simulation. Take out columns with a sledgehammer, C4, a wrecking ball, a cannon or a laser cutter, and watch the weight move to whatever is left. A load view shows which parts are carrying the most and which are about to fail. It runs in 3D on phones and desktops.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f2c79b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Big+Shoulders+Display:wght@900&display=swap">
+<link rel="stylesheet" href="./src/ui/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+</head>
+<body>
+<canvas id="view" aria-label="Building under demolition"></canvas>
+<div id="hud"></div>
+<div id="title"></div>
+<noscript>Dead Load needs JavaScript to run.</noscript>
+<!-- the title draws itself first so that something handsome is on screen while the game loads -->
+<script type="module" src="./src/ui/title.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

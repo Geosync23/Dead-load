@@ -13,7 +13,7 @@ export class Loop{
     if(m.c==='quality'&&!this.sim)return;
     if(this.sim)this.q.push(m);
   }
-  send(f){const t=[f.bodies.buffer];if(f.chunks)t.push(f.chunks.buffer);if(f.geo)for(const k of['pos','nrm','mat','cid','idx'])t.push(f.geo[k].buffer);this.post(f,t);}
+  send(f){const t=[f.bodies.buffer];if(f.chunks)t.push(f.chunks.buffer);if(f.water?.b)t.push(f.water.a.buffer,f.water.b.buffer);if(f.water?.sheet)t.push(f.water.sheet.buffer);if(f.geo)for(const k of['pos','nrm','mat','cid','idx'])t.push(f.geo[k].buffer);this.post(f,t);}
   tick(){
     const s=this.sim,now=performance.now();if(!s){this.last=now;return 8;}
     const dt=Math.min(.1,(now-this.last)/1000);this.last=now;

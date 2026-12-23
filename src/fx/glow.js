@@ -1,7 +1,7 @@
 // Additive bits in one draw call: sparks (velocity-stretched), flashes, shock rings.
 import * as THREE from 'three';
 const ST = 14; // pos3 vel3 size type r g b age life grow
-export const SPARK = 0, FLASH = 1, RING = 2, GROUND = 3;
+export const SPARK = 0, FLASH = 1, RING = 2, GROUND = 3, DROP = .25; // DROP: water, streaks like a spark but keeps its colour and dies on the ground
 
 export class Glow {
   constructor(max) {
@@ -49,7 +49,7 @@ export class Glow {
     this.mesh.raycast = () => {};
   }
   add(type, x, y, z, vx, vy, vz, size, r, g, b, life, grow = 0) {
-    if (this.n >= this.limit) { if (type === SPARK) return; this.n--; }
+    if (this.n >= this.limit) { if (type < 1) return; this.n--; }
     this.p.set([x, y, z, vx, vy, vz, size, type, r, g, b, 0, life, grow], this.n++ * ST);
   }
   update(dt) {
@@ -59,7 +59,8 @@ export class Glow {
       while (p[o + 11] >= p[o + 12]) { if (--this.n <= i) { o = -1; break; } p.copyWithin(o, this.n * ST, this.n * ST + ST); p[o + 11] += dt; }
       if (o < 0) break;
       const ty = p[o + 7], t = p[o + 11] / p[o + 12];
-      if (ty === SPARK) {
+      if (ty === DROP) { p[o + 4] -= 9.8 * dt; if (p[o + 1] < .05 && p[o + 4] < 0) p[o + 11] = p[o + 12]; }
+      else if (ty === SPARK) {
         p[o + 4] -= 9.8 * dt; const k = Math.exp(-.7 * dt); p[o + 3] *= k; p[o + 5] *= k;
         if (p[o + 1] < .04 && p[o + 4] < 0) { p[o + 4] *= -.42; p[o + 3] *= .6; p[o + 5] *= .6; p[o + 1] = .04; }
       }

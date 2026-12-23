@@ -28,13 +28,14 @@ export function createSky(renderer, scene) {
   const bounce = new THREE.HemisphereLight(0x8fb6f5, 0xb8917a, 0.42); scene.add(bounce);
 
   /** fit the ortho shadow frustum to the standing building and its immediate rubble field */
-  function fitShadow(height, foot, size) {
+  function fitShadow(height, foot, size, extra = null) {   // extra: [x, z, radius, height] of something large outside the plot (the bucket)
     const cam = sun.shadow.camera, H = height + 4, R = Math.max(foot[0], foot[1]) / 2 + 9;
     sun.target.position.set(0, H * 0.46, 0); sun.position.copy(sun.target.position).addScaledVector(SUN_DIR, 150);
     sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
     const m = new THREE.Matrix4().lookAt(sun.position, sun.target.position, cam.up).setPosition(sun.position).invert(), v = new THREE.Vector3();
     let x = 0, y0 = 1e9, y1 = -1e9;
     for (const a of [-R, R]) for (const b of [-R, R]) for (const h of [0, H]) { const q = h ? 0.72 : 1; v.set(a * q, h, b * q).applyMatrix4(m); x = Math.max(x, Math.abs(v.x)); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
+    if (extra) for (const a of [-1, 1]) for (const b of [-1, 1]) for (const h of [0, extra[3]]) { v.set(extra[0] + a * extra[2] * 1.3, h, extra[1] + b * extra[2] * 1.3).applyMatrix4(m); x = Math.max(x, Math.abs(v.x)); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y); }
     cam.left = -x; cam.right = x; cam.bottom = y0; cam.top = y1; cam.near = 20; cam.far = 420; cam.updateProjectionMatrix();
     if (sun.shadow.mapSize.x !== size) { sun.shadow.mapSize.set(size, size); sun.shadow.map?.depthTexture?.dispose(); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     sun.shadow.needsUpdate = true;

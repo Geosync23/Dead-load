@@ -15,7 +15,7 @@ let ui,fx,audio,world,token=0,ready=false,building=store.get('deadload.building'
 
 // two snapshots, blended
 const A=new Float32Array(MAX_SLOTS*8),B=new Float32Array(MAX_SLOTS*8),out=new Float32Array(MAX_SLOTS*8);
-let slotsA=1,slotsB=1,tB=0,gap=28,stats={standing:1,strain:.4,wreck:null},pend=[],wa=null,wb=null,ca=null,cb=null,qa=[0,0],qb=[0,0];
+let slotsA=1,slotsB=1,tB=0,gap=28,stats={standing:1,strain:.4,wreck:null},pend=[],wa=null,wb=null,ca=null,cb=null,W=null,Wb=null,qa=[0,0],qb=[0,0];
 for(const a of[A,B,out])for(let s=0;s<MAX_SLOTS;s++)a[s*8+3]=1;
 
 const host=createHost(onSim);
@@ -23,7 +23,7 @@ function onSim(m){
   if(m.type==='error'){console.error(m.message);ui?.loading(null,'');ui?.event({e:'error',message:'The simulation could not start on this device.'});return;}
   if(m.type==='warn'){console.warn(m.message);return;}
   if(m.token!==undefined&&m.token!==token)return;
-  if(m.type==='built'){ready=false;fx.clear();world.load(m);world.setQuality(quality);world.focus(m.info);ui.info?.(m.info);slotsA=slotsB=1;pend=[];wa=wb=ca=cb=null;qa=qb=[0,0];
+  if(m.type==='built'){ready=false;fx.clear();world.load(m);world.setQuality(quality);world.focus(m.info);ui.info?.(m.info);slotsA=slotsB=1;pend=[];wa=wb=ca=cb=W=Wb=null;qa=qb=[0,0];
     for(const a of[A,B,out]){a.fill(0);for(let s=0;s<MAX_SLOTS;s++)a[s*8+3]=1;}ready=true;ui.loading(null,'');return;}
   if(m.type!=='frame'||!ready)return;
   const now=performance.now(),d=now-tB;if(d<400)gap+=(Math.min(140,Math.max(8,d))-gap)*.15;tB=now;
@@ -34,7 +34,7 @@ function onSim(m){
   for(let s=1;s<slotsB;s++){const o=s*8;if(!A[o+7]){for(let k=0;k<8;k++)A[o+k]=B[o+k];}}
   if(m.geo)world.appendGeo(m.geo);
   if(m.chunks)world.setChunks(m.chunks);
-  stats=m.stats;wa=wb;wb=stats.wreck;ca=cb;cb=stats.winch;qa=qb;qb=stats.quake?.a||[0,0];
+  stats=m.stats;wa=wb;wb=stats.wreck;ca=cb;cb=stats.winch;{const w=m.water;if(!w||w.clear)W=Wb=null;else{Wb=W?.bucket||w.bucket;if(!w.sheet)w.sheet=W?.sheet||null;W=w;}}qa=qb;qb=stats.quake?.a||[0,0];
   if(m.events.length)for(const e of m.events){world.event(e);fx.event(e);audio.event(e);ui.event(e);}
 }
 function blend(){
@@ -46,6 +46,7 @@ function blend(){
   world.setBodies(out,n);
   if(wb){const p=wa||wb,m=(a,b)=>a.map((v,i)=>v+(b[i]-v)*t);world.setWreck({hook:m(p.hook,wb.hook),ball:m(p.ball,wb.ball),r:wb.r});}else world.setWreck(null);
   if(cb){const p=ca||cb,m=(a,b)=>a.map((v,i)=>v+(b[i]-v)*t);world.setWinch?.({a:m(p.a,cb.a),b:m(p.b,cb.b),t:p.t+(cb.t-p.t)*t,held:cb.held});}else world.setWinch?.(null);
+  if(W){const b=W.bucket,p=b&&(Wb||b);world.setWater?.(b?{...W,bucket:{...b,p:b.p.map((v,i)=>p.p[i]+(v-p.p[i])*t),tilt:p.tilt+(b.tilt-p.tilt)*t,fill:p.fill+(b.fill-p.fill)*t,k:p.k+(b.k-p.k)*t}}:W,t);}else world.setWater?.(null,1);
   world.setQuake?.([qa[0]+(qb[0]-qa[0])*t,qa[1]+(qb[1]-qa[1])*t]);
 }
 // tell the simulation what the close-up cutaway hides, so a tap lands on what is visible

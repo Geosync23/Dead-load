@@ -7,6 +7,7 @@ import {clip,voronoi,contact,massProps,GeoWriter,rng,basis} from './geom.js';
 import {Struct,D} from './struct.js';
 import {Planner} from './c4.js';
 import {Gear} from './gear.js';
+import {Water} from './water.js';
 
 const DT=1/60,G=9.81;
 const Q={low:{awake:200,solve:7,dyn:4,shat:3},med:{awake:320,solve:9,dyn:5,shat:4},high:{awake:470,solve:11,dyn:6,shat:5}};
@@ -32,7 +33,7 @@ export class Sim{
     this.slots=[{kind:'static',rb:this.fixedBody,nodes:[],q:[0,0,0,1],t:[0,0,0],v:[0,0,0],w:[0,0,0]}];this.freeSlots=[];this.slotHi=1;
     // nodes
     const S=this.S=new Struct(MAX_CHUNKS);this.poly=[];this.eid=[];this.col=[];this.heir=new Int32Array(MAX_CHUNKS).fill(-1);this.flag=new Uint8Array(MAX_CHUNKS);
-    this.ext=new Float64Array(MAX_CHUNKS*3);this.ndmg=new Float32Array(MAX_CHUNKS);this.nutil=new Float32Array(MAX_CHUNKS);this.vutil=new Float32Array(MAX_CHUNKS);this.scorch=new Float32Array(MAX_CHUNKS);this.dutil=new Float32Array(MAX_CHUNKS);
+    this.ext=new Float64Array(MAX_CHUNKS*3);this.ndmg=new Float32Array(MAX_CHUNKS);this.nutil=new Float32Array(MAX_CHUNKS);this.vutil=new Float32Array(MAX_CHUNKS);this.scorch=new Float32Array(MAX_CHUNKS);this.dutil=new Float32Array(MAX_CHUNKS);this.dusty=new Float32Array(MAX_CHUNKS).fill(1);this.lastHit=new Int32Array(MAX_CHUNKS).fill(-99);
     this.vis=new Float32Array(MAX_CHUNKS*3);this.u0=new Float64Array(MAX_CHUNKS*3);
     this.verts=B.geo.cid.length;this.els=B.sim.elements;
     B.sim.chunks.forEach((c,i)=>{const m=c.V*(i?this.els[c.eid].rho:2400);S.node(i,c.c,m,c.V,i===0);this.poly[i]=c.poly;this.eid[i]=c.eid;this.flag[i]=1;this.slots[0].nodes.push(i);this.collider(i,this.fixedBody,true);});
@@ -45,11 +46,12 @@ export class Sim{
     w.step(this.eq);this.eq.clear();B.props=B.props.filter(p=>this.placeProp(p));
     this.links=[];this.latent=[];this.linkId=1;this.c4=[];this.c4Id=1;this.balls=[];this.ballId=1;this.wreck=null;this.boomQ=[];
     this.dirty=new Set();this.impulses=[];this.standing=1;this.wasDown=false;this.strain=.4;this.topY=B.info.height;this.stepMs=0;this.chunkDirty=true;this.geoOut=new GeoWriter();this.awake=0;this.hitN=new Map();
-    this.solverQuiet=0;this.births=[];this.plan=new Planner(this);this.gear=new Gear(this);
+    this.solverQuiet=0;this.births=[];this.plan=new Planner(this);this.gear=new Gear(this);this.qname=quality;this.water=new Water(this);
   }
   built(){const{sim,...b}=this.B;return b;}
   rand(a,b){return a+(b-a)*this.rnd();}
-  emit(e){if(this.events.length<420||e.id!==undefined||e.list)this.events.push(e);}
+  emit(e){if((e.e==='dust'||e.e==='powder')&&this.water?.on&&e.p&&this.water.wet(e.p)){if(this.rnd()<.75)return;e.s*=.35;} // soaked concrete does not raise dust
+    if(this.events.length<420||e.id!==undefined||e.list)this.events.push(e);}
   at(t,fn){this.later.push({t:this.time+t,fn});}
 
   // ---------------------------------------------------------------- construction
@@ -69,7 +71,7 @@ export class Sim{
     const r=['parapet','wall','balcony','slab','bridge','girder','shell','core','col'];return r[Math.min(r.indexOf(A.type),r.indexOf(B.type))]||'slab';}
   makeBond(a,b,ct,dmg=0,scale=1){
     const e=i=>this.eid[i]<0?null:this.els[this.eid[i]],A=e(a),B=e(b),c=CLASS[this.cls(a,b)],st=Math.min(A?A.stiff:1,B?B.stiff:1);
-    const reb=(!A||A.rebar)&&(!B||B.rebar);const id=this.S.bond(a,b,ct,st,{ft:c[0]*scale*(reb?1:.8),fc:c[1]*scale,fv:c[2]*scale,kind:reb?1:0},dmg);
+    const reb=(!A||A.rebar)&&(!B||B.rebar);const id=this.S.bond(a,b,ct,st,{ft:c[0]*scale*1.1*(reb?1:.8),fc:c[1]*scale*1.1,fv:c[2]*scale*1.1,kind:reb?1:0},dmg);
     if(id>=0){this.rate[id]=c[3]*(.75+.5*this.rnd());this.scale[id]=scale;}return id;
   }
   initialBonds(C){
@@ -83,7 +85,7 @@ export class Sim{
   /** The "engineer": solve the untouched building, then size every member so nothing starts above ~45% utilisation. */
   calibrate(){
     const S=this.S;this.lists();this.gravity();S.solve(this.sn,this.sn.length,this.sb,this.sb.length,900,true);
-    const worst=new Map(),target={corner:.53,court:.47,stilts:.37,exchange:.385,needle:.44,stack:.43,twins:.42,gate:.4,garage:.44,cooling:.4,viaduct:.42}[this.info.id]||.43;
+    const worst=new Map(),target=({corner:.53,court:.47,stilts:.37,exchange:.385,needle:.44,stack:.43,twins:.42,gate:.4,garage:.44,cooling:.4,viaduct:.42}[this.info.id]||.43)*.85; // sized with a healthy reserve
     for(const i of this.sb){const u=S.utilOf(i),e=Math.max(this.eid[S.ba[i]],this.eid[S.bb[i]]);const k=(this.els[e]?.type||'')+(this.els[e]?.floor??0);worst.set(e,Math.max(worst.get(e)||0,u));worst.set(k,Math.max(worst.get(k)||0,u*.8));}
     for(const i of this.sb){const e=Math.max(this.eid[S.ba[i]],this.eid[S.bb[i]]),k=(this.els[e]?.type||'')+(this.els[e]?.floor??0);
       const s=Math.max(1,Math.max(S.utilOf(i),.75*worst.get(e),this.els[e]?.type==='slab'?.5*worst.get(k):.8*worst.get(k))/target);S.ft[i]*=s;S.fc[i]*=s;S.fv[i]*=s;this.scale[i]=s;}
@@ -142,11 +144,11 @@ export class Sim{
     pieces.forEach((p,k)=>{const m=massProps(p);const free=opts.free?opts.free(k,m):false;if(m.V<(opts.min??.007)||(free&&opts.lose&&this.rnd()<opts.lose)){powder+=m.V;return;}keep.push({p,m,free,k});});
     const w=this.toWorld(slot,S.c[i*3],S.c[i*3+1],S.c[i*3+2]);
     this.removeNode(i,keep.length?2:0);
-    if(powder>.004)this.emit({e:'powder',p:w,s:Math.min(1,.04+powder*4)});
+    const calm=(this.slots[slot].touch||0)>50&&!(this.slots[slot].kick>this.n-3);if(powder>(calm?.05:.004))this.emit({e:'powder',p:w,s:Math.min(1,.04+powder*4)*(calm?.35:1)});
     let best=-1,bv=0;
     for(const{p,m,free,k}of keep){
       const id=S.n;S.node(id,m.c,m.V*rho,m.V,false);for(let d=0;d<6;d++)S.u[id*6+d]=u[d];for(let d=0;d<3;d++){this.vis[id*3+d]=this.vis[i*3+d];this.u0[id*3+d]=this.u0[i*3+d];}
-      this.poly[id]=p;this.eid[id]=this.eid[i];this.flag[id]=1;S.isl[id]=slot;r.nodes.push(id);this.ndmg[id]=this.ndmg[i]*.6;this.scorch[id]=this.scorch[i];this.vutil[id]=this.vutil[i];
+      this.poly[id]=p;this.eid[id]=this.eid[i];this.flag[id]=1;S.isl[id]=slot;r.nodes.push(id);this.ndmg[id]=this.ndmg[i]*.6;this.dusty[id]=Math.min(.8,this.dusty[i]*.7+.15);this.lastHit[id]=this.lastHit[i];this.scorch[id]=this.scorch[i];this.vutil[id]=this.vutil[i];
       this.collider(id,r.rb,slot===0);this.geoOut.poly(p,id);for(const f of p.f)this.verts+=f.v.length/3;out.push({id,free,k,V:m.V});
       if(m.V>bv){bv=m.V;best=id;}
     }
@@ -185,10 +187,10 @@ export class Sim{
     let slot=-1;const crowd=this.awake/this.q.awake,min=crowd>1.3?.05+Math.min(.09,(crowd-1.3)*.09):.009;const crumb=c.length===1&&V<min;if(V>.009&&!crumb)slot=this.newSlot('isl');
     if(slot<0&&V>.009&&!crumb&&this.evict())slot=this.newSlot('isl');
     const cw=this.toWorld(from,x/m,y/m,z/m);
-    if(slot<0){for(const i of c){for(const e of S.adj[i].slice())S.cut(e);S.alive[i]=0;this.uncollide(i);this.flag[i]=0;}this.emit({e:'powder',p:cw,s:Math.min(.6,V*3)});this.chunkDirty=true;return;}
+    if(slot<0){for(const i of c){for(const e of S.adj[i].slice())S.cut(e);S.alive[i]=0;this.uncollide(i);this.flag[i]=0;}if(!(r.touch>50))this.emit({e:'powder',p:cw,s:Math.min(.6,V*3)});this.chunkDirty=true;return;}
     const n=this.slots[slot];n.q=r.q.slice();n.t=r.t.slice();
     // velocity of the parent at the new centre of mass
-    const pc=r.cw||cw,dx=cw[0]-pc[0],dy=cw[1]-pc[1],dz=cw[2]-pc[2],w=r.w;n.v=[r.v[0]+w[1]*dz-w[2]*dy,r.v[1]+w[2]*dx-w[0]*dz,r.v[2]+w[0]*dy-w[1]*dx];n.w=w.slice();n.cw=cw;n.mass=m;n.V=V;
+    const pc=r.cw||cw,dx=cw[0]-pc[0],dy=cw[1]-pc[1],dz=cw[2]-pc[2],w=r.w;n.v=[r.v[0]+w[1]*dz-w[2]*dy,r.v[1]+w[2]*dx-w[0]*dz,r.v[2]+w[0]*dy-w[1]*dx];n.w=w.slice();n.cw=cw;n.mass=m;n.V=V;if(from)n.touch=Math.min(60,(r.touch||0)*.9); // crumbs of a settled piece are settled too
     const desc=RAPIER.RigidBodyDesc.dynamic().setTranslation(...n.t).setRotation({x:n.q[0],y:n.q[1],z:n.q[2],w:n.q[3]}).setLinearDamping(.03).setAngularDamping(c.length>12?.05:.35).setCcdEnabled(false);
     this.births.push(slot,from);n.rb=this.world.createRigidBody(desc);n.nodes=c;n.hot=.2;
     for(const i of c){this.uncollide(i,from===0);S.isl[i]=slot;if(from===0){for(let d=0;d<6;d++)S.u[i*6+d]=0;for(let d=0;d<3;d++)this.ext[i*3+d]=0;for(const e of S.adj[i]){S.dmg[e]*=.75;S.util[e]=0;}}this.collider(i,n.rb,false);}
@@ -220,6 +222,7 @@ export class Sim{
     switch(m.c){
       case'hammer':return this.hammer(m.o,norm(m.d),m.power);
       case'view':this.view=m.k>.1?m:null;return;case'c4':return this.plan.place(m);case'c4preview':return this.plan.preview(m);case'c4fill':return this.plan.fill(m);case'c4undo':return this.plan.undo();case'c4pick':return this.plan.pick(m);case'c4group':return this.plan.group(m);case'c4clear':return this.plan.clear(m.g);case'boom':return this.plan.boom(m);
+      case'wave':case'waterClear':return this.water.cmd(m);
       case'quake':case'winch':case'winchTo':case'winchFree':case'winchOff':case'lance':case'drop':return this.gear.cmd(m);
       case'pick':{const h=this.cast(m.o,norm(m.d));this.emit(h?{e:'pick',p:h.p,n:h.n,floor:Math.max(0,this.B.floorsY.findLastIndex(y=>y<=h.p[1]+.3))}:{e:'pick',p:null});return;}
       case'cut':return this.cutRays(m.rays);
@@ -336,7 +339,7 @@ export class Sim{
   step(){
     const t0=now();this.time+=DT;this.n++;const S=this.S;
     for(let i=0;i<this.later.length;i++)if(this.later[i].t<=this.time){const f=this.later[i].fn;this.later.splice(i--,1);f();}
-    this.plan.step();this.gear.step(DT);
+    this.plan.step();this.gear.step(DT);this.water.step();
     this.islands();this.pushAll();this.newLinks();
     this.stepWreck();this.stepLinks();
     this.world.step(this.eq);const t1=now();
@@ -354,7 +357,7 @@ export class Sim{
     const S=this.S,hits=[],rest=new Map();
     if(this.n%3===0)for(let s=1+this.n%9/3;s<this.slotHi;s+=3){const r=this.slots[s];if(!r||r.kind!=='isl'||r.asleep||r.nodes.length!==1||!(r.age>4))continue; // pieces buried inside others are crushed, not sprung out
       const co=this.col[r.nodes[0]];let d=0;this.world.contactPairsWith(co,o=>this.world.contactPair(co,o,mf=>{for(let q=mf.numContacts();q-->0;){const x=mf.contactDist(q);if(x<d)d=x;}}));
-      if(d<-.09){r.deep=(r.deep||0)+1;if(r.deep>1){const i=r.nodes[0],p=this.nodePos(i,[0,0,0]);if(r.V<.06||r.deep>5||!this.shatter(i,3,null,{lose:.4})){this.emit({e:'powder',p,s:Math.min(.7,.1+r.V*2)});this.removeNode(i,0);}}}else r.deep=0;}
+      const old=r.touch>50;if(d<(old?-.2:-.09)){r.deep=(r.deep||0)+1;if(r.deep>1){const i=r.nodes[0],p=this.nodePos(i,[0,0,0]);if(r.V<.06||r.deep>5||!this.shatter(i,3,null,{lose:.4})){if(!old||this.rnd()<.2)this.emit({e:'powder',p,s:Math.min(.7,.1+r.V*2)*(old?.4:1)});this.removeNode(i,0);}}}else r.deep=0;}
     this.eq.drainContactForceEvents(ev=>{const F=ev.totalForceMagnitude();if(F>1500){const f=ev.totalForce();hits.push([F,ev.collider1(),ev.collider2(),f.x,f.y,f.z]);}});
     const node=h=>this.byHandle.get(h);
     for(const[F0,ha,hb,fx,fy,fz]of hits){let F=F0;
@@ -370,13 +373,13 @@ export class Sim{
         let cap=0;for(const e of S.adj[N])cap+=S.A[e]*S.fv[e]*(1-.6*S.dmg[e]);
         const crush=cap*.9+2e4; // a member cannot pass on more than it takes to crush it
         const sg=(fx*ox+fy*oy+fz*oz)>0?-1:1,tau=s?.05:.14,k=DT/tau*sg*Math.min(1,(s?crush:crush*2)/F);irot(r.q,fx*k,fy*k,fz*k,T);this.ext[N*3]+=T[0];this.ext[N*3+1]+=T[1];this.ext[N*3+2]+=T[2];r.hot=.25;if(!s)this.extHot=1;
-        if(imp<1.2)continue;
-        cap=cap*.8+S.vol[N]*2.2e5+3e4;if(s||o.kind!=='ball')cap*=this.tough;
+        if(imp<(r.touch>45&&(o.touch>45||!os)?3:1.2))continue; // a settled heap leans on itself, it does not keep hitting itself
+        cap=cap*.95+S.vol[N]*2.8e5+4e4;if(s||o.kind!=='ball')cap*=this.tough;
         const p=c,om=o.mass||o.pmass||0;if(om)F=Math.min(F0,om*(imp+1)*90); // no more force than the striker's momentum can supply
         if(F>cap*.35){this.ndmg[N]=Math.min(1,this.ndmg[N]+.25*F/cap);this.chunkDirty=true;for(const g of this.paneBy.get(N)||[])if(g.on)this.shatterPane(g,.5);
-          if(imp>2.2)this.emit({e:'impact',p,f:Math.min(1,F/6e6+imp*.012),m:o.kind==='ball'?'ball':'concrete'});if(this.rnd()<.6)this.emit({e:'dust',p,s:Math.min(1,.12+F/1.2e7),v:[r.v[0]*.2,.4,r.v[2]*.2]});}
+          const fresh=this.dusty[N],quick=this.n-this.lastHit[N]>14;if(imp>2.2&&quick)this.lastHit[N]=this.n,this.emit({e:'impact',p,f:Math.min(1,F/6e6+imp*.012),m:o.kind==='ball'?'ball':'concrete'});if(quick&&imp>2&&fresh>.1){this.dusty[N]=fresh*(o.kind==='ball'?.8:.5);this.emit({e:'dust',p,s:Math.min(1,.12+F/1.2e7)*fresh,v:[r.v[0]*.2,.4,r.v[2]*.2]});}}
         // loose rubble squeezed beyond its crushing strength goes to powder (also keeps huge mass ratios out of the solver)
-        if(s&&!S.adj[N].length&&F0>S.vol[N]*5e6+1.5e4&&o.kind!=='ball'){
+        if(s&&!S.adj[N].length&&(r.touch<60||imp>3)&&F0>S.vol[N]*5e6+1.5e4&&o.kind!=='ball'){
           if(S.vol[N]<.05||this.rnd()<.25){this.emit({e:'powder',p,s:Math.min(.8,.1+S.vol[N]*3)});this.removeNode(N,0);continue;}
           if(ld<1.2&&this.rnd()<.5){this.shatter(N,3,null,{lose:.35});continue;}
         }
@@ -391,7 +394,7 @@ export class Sim{
       }
     }
     // Rapier stopped the bodies as if everything were unbreakable: give back the momentum the broken concrete could not absorb
-    for(const[s,a]of rest){if(!s)continue;const r=this.slots[s];if(!r||!r.rb||a[0]<=0)continue;const k=Math.max(0,Math.min(.96,1-a[1]/a[0]));if(k<.05||this.noRest)continue;const v=r.rb.linvel(),w=r.rb.angvel(),m=(p,q)=>p*k+q*(1-k);
+    for(const[s,a]of rest){if(!s)continue;const r=this.slots[s];if(!r||!r.rb||a[0]<=0||(r.touch>25&&r.nodes.length<9))continue;const k=Math.max(0,Math.min(.96,1-a[1]/a[0]));if(k<.05||this.noRest)continue;const v=r.rb.linvel(),w=r.rb.angvel(),m=(p,q)=>p*k+q*(1-k);
       r.v=[m(r.v[0],v.x),m(r.v[1],v.y),m(r.v[2],v.z)];r.w=[m(r.w[0],w.x),m(r.w[1],w.y),m(r.w[2],w.z)];r.rb.setLinvel({x:r.v[0],y:r.v[1],z:r.v[2]},true);r.rb.setAngvel({x:r.w[0],y:r.w[1],z:r.w[2]},true);}
   }
   solveStatic(){
@@ -459,10 +462,13 @@ export class Sim{
   sync(){
     let aw=0,nb=0,mv=0;const S=this.S;
     for(let s=1;s<this.slotHi;s++){const r=this.slots[s];if(!r||!r.rb)continue;nb++;if(r.rb.isSleeping()){r.asleep=true;r.v[0]=r.v[1]=r.v[2]=0;r.w[0]=r.w[1]=r.w[2]=0;continue;}r.asleep=false;aw++;
-      const ps=Math.hypot(r.v[0],r.v[1],r.v[2]),t=r.rb.translation(),q=r.rb.rotation(),v=r.rb.linvel(),w=r.rb.angvel(),c=r.rb.worldCom();r.t=[t.x,t.y,t.z];r.q=[q.x,q.y,q.z,q.w];r.v=[v.x,v.y,v.z];r.w=[w.x,w.y,w.z];r.cw=[c.x,c.y,c.z];
+      const ps=r.sp0??Math.hypot(r.v[0],r.v[1],r.v[2]),vy0=r.vy0??r.v[1],t=r.rb.translation(),q=r.rb.rotation(),v=r.rb.linvel(),w=r.rb.angvel(),c=r.rb.worldCom();r.t=[t.x,t.y,t.z];r.q=[q.x,q.y,q.z,q.w];r.v=[v.x,v.y,v.z];r.w=[w.x,w.y,w.z];r.cw=[c.x,c.y,c.z];
       const e=Math.hypot(v.x,v.y,v.z)+.3*Math.hypot(w.x,w.y,w.z);
-      const sp=Math.hypot(v.x,v.y,v.z);const lim=r.kick>this.n-3?46:Math.min(46,ps+3.5);r.age=(r.age||0)+1; // only tools and balls may fling rubble
-      if(r.kind!=='ball'&&sp>lim){const k=Math.min(30,ps+.3)/sp;r.v=[v.x*k,v.y*k,v.z*k];r.rb.setLinvel({x:r.v[0],y:r.v[1],z:r.v[2]},true);}
+      const sp=Math.hypot(v.x,v.y,v.z);const rest=r.touch>45&&r.nodes.length<=20&&r.kind!=='ball',lim=r.kick>this.n-3?46:rest?ps*.985+.2:Math.min(46,ps+3.5);r.age=(r.age||0)+1; // only tools and balls may fling rubble
+      if(r.kind!=='ball'&&sp>lim){const k=(rest?lim:Math.min(30,ps+.3))/sp;r.v=[v.x*k,v.y*k,v.z*k];r.rb.setLinvel({x:r.v[0],y:r.v[1],z:r.v[2]},true);}
+      if(r.kind!=='ball'&&!(r.kick>this.n-3)){const up=rest?Math.max(vy0*.9,.25):Math.max(vy0,.3*ps+.9);if(r.v[1]>up){r.v[1]=up;r.rb.setLinvel({x:r.v[0],y:up,z:r.v[2]},true);}} // concrete does not bounce: squeezed pieces may not jump out of the heap
+      if(rest&&!(r.kick>this.n-3)){const wl=Math.hypot(...r.w),wm=(r.w0||0)*.95+.12;if(wl>wm){const k=wm/wl;r.w=[r.w[0]*k,r.w[1]*k,r.w[2]*k];r.rb.setAngvel({x:r.w[0],y:r.w[1],z:r.w[2]},true);}}r.w0=Math.hypot(...r.w);
+      r.sp0=Math.hypot(r.v[0],r.v[1],r.v[2]);r.vy0=r.v[1];
       if(e>.6)mv++;
       if(r.kind!=='ball'){
         if(e<1.8||r.kind==='prop'||c.y<2.2)r.touch=(r.touch||0)+1; // been in contact for a while: rubble grinds to a halt
@@ -492,7 +498,7 @@ export class Sim{
     if(this.n%6===0)this.judge();
     const S=this.S,geo=this.geoOut.empty?null:this.geoOut.done();if(geo)this.geoOut=new GeoWriter();
     const ch=geo||this.chunkDirty||this.n%4===0?this.chunkState():null;this.chunkDirty=false;const ev=this.events;this.events=[];const births=this.births;this.births=[];const k=this.wreck&&this.slots[this.wreck.slot];
-    return{type:'frame',n:this.n,time:this.time,slots:n,bodies:b,chunks:ch,geo,births,events:ev,stats:{stepMs:this.stepMs,bodies:this.bodies||0,awake:this.awake,chunks:this.live||0,standing:this.standing,topY:this.topY,maxUtil:this.strain,strain:this.strain,over:this.over||0,rubble:1-this.standing,c4:this.plan.count(),quake:this.gear.quakeStat(),winch:this.gear.winchStat(),wreck:k?{hook:this.wreck.hook.slice(),ball:k.t.slice(),r:k.r}:null}};
+    return{type:'frame',water:this.water.frame(),n:this.n,time:this.time,slots:n,bodies:b,chunks:ch,geo,births,events:ev,stats:{stepMs:this.stepMs,bodies:this.bodies||0,awake:this.awake,chunks:this.live||0,standing:this.standing,topY:this.topY,maxUtil:this.strain,strain:this.strain,over:this.over||0,rubble:1-this.standing,c4:this.plan.count(),quake:this.gear.quakeStat(),winch:this.gear.winchStat(),water:this.water.stat(),wreck:k?{hook:this.wreck.hook.slice(),ball:k.t.slice(),r:k.r}:null}};
   }
   judge(){let m=0,top=0,live=0;const S=this.S;for(const i of this.sn)if(i){m+=S.m[i];}for(let i=1;i<S.n;i++)if(S.alive[i])live++;for(const i of this.sn)top=Math.max(top,S.c[i*3+1]);
     this.staticTop=top;let falling=false;for(let k=1;k<this.slotHi;k++){const r=this.slots[k];if(!r||r.kind!=='isl')continue;for(const i of r.nodes)top=Math.max(top,this.nodePos(i,T)[1]);if(!r.asleep&&r.nodes.length>8&&Math.hypot(...r.v)+Math.hypot(...r.w)>.7)falling=true;}

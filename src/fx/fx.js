@@ -5,7 +5,7 @@
 // strongest cells of the frame are turned into particles; the rest only feed the ground dust.
 import * as THREE from 'three';
 import { Smoke } from './smoke.js';
-import { Glow, SPARK, FLASH, RING, GROUND } from './glow.js';
+import { Glow, SPARK, FLASH, RING, GROUND, DROP } from './glow.js';
 import { Crumbs } from './crumbs.js';
 import { Glass } from './glass.js';
 
@@ -78,7 +78,8 @@ export function createFX(world) {
     c.n++; c.s += s; if (s > c.m) { c.m = s; c.p[0] = p[0]; c.p[1] = p[1]; c.p[2] = p[2]; }
     if (v) for (let i = 0; i < 3; i++) c.v[i] += (v[i] || 0);
   }
-  const K_DUST = 1e7, K_POW = 2e7, K_IMP = 3e7, K_CRACK = 4e7, K_BALL = 5e7;
+  const K_DUST = 1e7, K_POW = 2e7, K_IMP = 3e7, K_CRACK = 4e7, K_BALL = 5e7, K_WET = 6e7;
+  const MIST = [.88, .93, .95];
 
   function event(ev) {
     switch (ev.e) {
@@ -90,6 +91,10 @@ export function createFX(world) {
       case 'glass': { const i = world.paneInfo && world.paneInfo(ev.id); if (i && i.c) glass.shatter(i.c, ev.p, ev.v, ev.imp); break; }
       case 'blast': blasts.push(ev); break;
       case 'lance': lance(ev); break;
+      case 'splash': cell(ev.p, K_WET, ev.s ?? .5, Array.isArray(ev.v) ? ev.v : null); break;
+      case 'bucketIn': { const r = ev.r || 7; groundRing(ev.p[0], ev.p[2], r * 1.05, 10, 26, 2, .6); glow.add(GROUND, ev.p[0], .3, ev.p[2], 0, 0, 0, r, 1.3, 1.1, .9, .5, r * 4); for (let i = 0; i < 10; i++) { const a = i * .628; chips([ev.p[0] + Math.cos(a) * r, .2, ev.p[2] + Math.sin(a) * r], 7, 7, .09, null); } addShake(1.5, ev.p); break; }
+      case 'bucketTip': addShake(.25, ev.p); break;
+      case 'bucketOut': puff([ev.p[0], 5, ev.p[2]], 14, 5, 1.6, 1.6, 1.4, 1.6, .4, MIST, { up: 1 }); break;
       case 'winchOn': sparks(ev.p, 14, 4, null, 1); puff(ev.p, 2, .1, .4, .2, .5, .9, .4); break;
       case 'hit': hit(ev); break;
       case 'cut': cut(ev.pts); break;
@@ -114,6 +119,14 @@ export function createFX(world) {
     const p = ev.p, n = ev.n || [0, 1, 0]; glow.add(FLASH, p[0] + n[0] * .06, p[1] + n[1] * .06, p[2] + n[2] * .06, 0, 0, 0, rr(.4, .75), 7, 3.6, 1.2, .09); sparks(p, 7, 5.5, n, 1.5);
     const m = Math.round(3 * T.k); for (let i = 0; i < m; i++) glow.add(SPARK, p[0] + S() * .1, p[1] - .05, p[2] + S() * .1, n[0] * rr(.2, 1) + S() * .4, rr(-1.2, .2), n[2] * rr(.2, 1) + S() * .4, rr(.02, .05), 7, 2.6, .5, rr(.7, 1.5));
     if (R() < .3) puff(p, 1, .06, .3, .16, .6, 1.5, .3, CHAR, { up: 1.1, buoy: .7 });
+  }
+  /** water striking something: fast drops, a burst of spray, mist that hangs for a moment */
+  function spray(p, s, v, n) {
+    const vx = v[0] / n * .35, vy = Math.min(6, Math.abs(v[1] / n) * .4), vz = v[2] / n * .35, m = Math.round((5 + 20 * s) * T.k), k = 3 + 8 * s;
+    for (let i = 0; i < m; i++) glow.add(DROP, p[0] + S() * .7, p[1] + R() * .4, p[2] + S() * .7, vx + S() * k * .6, vy * R() + rr(.35, 1.1) * k, vz + S() * k * .6, rr(.015, .045), .42, .5, .55, rr(.5, 1.3));
+    puff(p, 2 + s * 5, .5, 1 + s * 2.4, .45 + s * .7, 1.1 + s * 1.3, .7 + s * .7, .5, MIST, { vx, vz, vy: .6 + vy * .4, up: 2 + s * 4.5, buoy: -1.6, drag: 1.3, fade: .06 });
+    if (s > .45) puff(p, .8 + s, 1.2, .6, 1.5, 1.2, 2.6, .17, MIST, { vx: vx * .4, vz: vz * .4, up: 1.4, buoy: .03 });
+    if (s > .5) addShake(.05 + s * .1, p);
   }
   function hit(ev) {
     const p = ev.p, n = ev.n || [0, 1, 0], k = Math.max(.08, ev.k ?? .3);
@@ -173,6 +186,7 @@ export function createFX(world) {
           chips(p, s * 13, 1.5 + s * 4, .045 + s * .05, null);
           if (s > .55 && p[1] < 2.5) groundRing(p[0], p[2], 1 + s, 3 + s * 4, 6 * crowd, 1 + s * 1.1, .42);
           if (jolt > 0) { const a = s * s * .16; jolt -= a; addShake(a, p); } break;
+        case K_WET: spray(p, s, c.v, c.n); break;
         case K_BALL: puff(p, 3 + s * 8, .4, 1.5 + s * 4, .5 + s * .9, 1 + s * 1.2, 2 + s * 2, .66, null, { drag: 2.6 }); chips(p, 10 + s * 34, 4 + s * 9, .06 + s * .04, null); if (p[1] > .6) sparks(p, 6 + s * 22, 5 + s * 9, null, 1); addShake(.1 + s * .5, p); break;
         case K_CRACK: puff(p, .5 + s * 1.6, .2, .5 + s, .2 + s * .35, .4, 1.1 + s, .45, null, { vy: -.4 }); if (s > .25) chips(p, 1 + s * 5, 1.2 + s * 2, .035 + s * .03, null); break;
       }

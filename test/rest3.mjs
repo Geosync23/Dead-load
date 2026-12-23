@@ -1,0 +1,6 @@
+import {Sim,ready} from '../src/sim/sim.js';await ready();const m=new Sim('court',1,'med');m.cmd({c:'c4fill',mode:'columns',floors:'low3',size:.5});m.cmd({c:'boom'});for(let i=0;i<800;i++){m.step();m.frame();}
+// follow a few movers in detail: velocity after physics, after our own passes
+const P=[];for(let s=1;s<m.slotHi&&P.length<5;s++){const r=m.slots[s];if(r?.kind==='isl'&&!r.asleep&&r.nodes.length===1&&Math.hypot(...r.v)>.9&&r.cw[1]<1.2)P.push([s,r]);}
+const ws=m.world.step.bind(m.world);let line='';m.world.step=q=>{const a=P.map(([s,r])=>r.rb&&m.slots[s]===r?r.rb.linvel():null);ws(q);const b=P.map(([s,r])=>m.slots[s]===r?r.rb.linvel():null);line=P.map((_,i)=>a[i]&&b[i]?`${Math.hypot(a[i].x,a[i].z).toFixed(2)}/${a[i].y.toFixed(2)}>${Math.hypot(b[i].x,b[i].z).toFixed(2)}/${b[i].y.toFixed(2)}`:'gone').join('  ');};
+for(let i=0;i<24;i++){m.step();const nc=P.map(([s,r])=>{if(m.slots[s]!==r)return'-';let n=0,d=0;const c=m.col[r.nodes[0]];if(!c)return'-';m.world.contactPairsWith(c,o=>{n++;m.world.contactPair(c,o,mf=>{for(let q=mf.numContacts();q-->0;)d=Math.min(d,mf.contactDist(q));});});return n+':'+d.toFixed(2);}).join(' ');m.frame();if(i%2===0)console.log(line,'| contacts:depth',nc);}
+console.log(P.map(([s,r])=>`V${r.V.toFixed(2)} touch${r.touch} damped${r.damped} lin${r.rb?.linearDamping?.()}`).join(' | '));

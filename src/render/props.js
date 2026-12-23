@@ -46,7 +46,7 @@ export function createProps(scene) {
     if(aP.x > 60000.0 || position.y < uScan) { dlP = vec3(0.0,-50.0,0.0); dlN = vec3(0.0,1.0,0.0); }
     else { vec4 q = dlB0(s); dlP = dlQ(q, position) + dlB1(s).xyz; dlN = dlQ(q, normalize(aN.xyz)); }
     vCol = aCol; vCol.a = mix(0.45, 1.0, clamp(aP.y*2.2, 0.0, 1.0)); vMt = vec2(0.8, 0.0);
-    vCol.a *= mix(1.0, mix(0.36, 0.52, uCloseV), aP.z*(1.0-smoothstep(0.4, 4.0, distance(dlP, position))));   // daylight returns as the piece travels
+    vCol.a *= mix(1.0, mix(0.36, 0.52, uCloseV), aP.z*(1.0-smoothstep(1.5, 9.0, distance(dlP, position))));   // daylight returns as the piece travels
     if(code == 5.0) vMt = vec2(0.42,0.35); if(code == 2.0) vMt = vec2(0.12, 0.2); if(code == 16.0) vMt = vec2(0.5,2.0); if(code == 4.0) vMt = vec2(0.7,-1.0); if(code==17.0) vMt = vec2(0.85,-2.0);`,
     `if(vMt.y > 1.5){ dlEm = c*2.2*(0.35+0.65*step(0.5,fract(uTime*0.6))); dlMe = 0.0; } else if(vMt.y < -1.5){ float a = atan(vRest.x,vRest.z); c *= 0.8+0.4*n.b; dlMe = 0.0; } else if(vMt.y < 0.0){ dlEm = c*0.10; dlMe = 0.0; }`);
   // closeness is needed on the vertex side too

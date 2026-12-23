@@ -7,7 +7,7 @@ const R = Math.random, rr = (a, b) => a + R() * (b - a), TAU = Math.PI * 2;
 export function createAudio() {
   let ctx = null, master, dry, wet, muted = false, SR = 32000, view = null, scale = .6, hidden = false;
   const bank = {}, last = {}, voices = []; const MAXV = 30;
-  let rumble, rumbleE = 0, ambience, drone, cutter, whoosh, lance, quakeL, motor, lanceOn = 0, tense = 0, creakT = 1.2, birdT = 4, patter = 0, patterT = 0, strain = 0, prevBall = null, prevStand = 1;
+  let rumble, rumbleE = 0, ambience, drone, cutter, whoosh, lance, quakeL, motor, lanceOn = 0, tense = 0, roar, surf, lap, dripT = 1, creakT = 1.2, birdT = 4, patter = 0, patterT = 0, strain = 0, prevBall = null, prevStand = 1;
 
   // ---- offline synthesis ------------------------------------------------------------------------
   const make = (sec, fn) => { const n = Math.floor(sec * SR), b = ctx.createBuffer(1, n, SR), d = b.getChannelData(0); fn(d, n); norm(d); return b; };
@@ -42,6 +42,12 @@ export function createAudio() {
     // rebar parting
     // shackle and hook seating on steel
     clank: [3, () => make(.5, d => { const f = rr(420, 620); [1, 1.63, 2.41, 3.9, 5.2].forEach((q, i) => mode(d, f * q, .8 / (1 + i * .6), .09 / (1 + i * .3))); [1, 1.7, 2.9].forEach(q => mode(d, f * .8 * q, .5, .05, .085)); noise(d, .8, .006); lp(d, 5200); })],
+    // a bucket the size of a house landing: sub thump, then a long hollow bell that beats against itself
+    bucket: [1, () => make(4.6, d => { for (let i = 0; i < d.length; i++) { const t = i / SR; d[i] = Math.sin(TAU * (36 * t + 60 * (1 - Math.exp(-t * 20)) / 20)) * Math.exp(-t / .3) * 1.5; } [54, 55.1, 88, 89.4, 133, 171, 236, 241, 318, 447, 612, 905].forEach((f, i) => mode(d, f, .9 / (1 + i * .22), 1.9 / (1 + i * .3))); noise(d, 1.1, .03); [.34, .52, .63].forEach((t, i) => { mode(d, 88, .4 / (1 + i), .5, t); mode(d, 318, .3 / (1 + i), .16, t); noise(d, .35 / (1 + i), .012, t); }); lp(d, t => 500 + 3600 * Math.exp(-t * 3)); })],
+    // body of water slapping a wall, then the spray coming down
+    splash: [5, () => make(rr(1.1, 1.7), d => { const n = new Float32Array(d.length); noise(n, 1, .22, 0, .03); lp(n, t => 300 + 5200 * Math.exp(-t * 5)); for (let i = 0; i < d.length; i++) d[i] = n[i] * Math.min(1, i / SR * 60); const h = new Float32Array(d.length); noise(h, .2, .4, .12); for (let i = 1, q = 0; i < h.length; i++) { const x = h[i]; d[i] += (x - q) * .5 * (.5 + .5 * R()); q = x; } for (let k = 0; k < 9; k++) mode(d, rr(320, 1500), rr(.05, .14), rr(.012, .03), rr(.1, .9)); })],
+    // one drop into a puddle: the pitch of the bubble rises
+    drip: [6, () => make(.16, d => { const f = rr(620, 1250); let p = 0; for (let i = 0; i < d.length; i++) { const t = i / SR; p += f * (1 + t * 9) / SR; d[i] = Math.sin(TAU * p) * Math.exp(-t / .028) * Math.min(1, t * 900); } })],
     twang: [3, () => make(1.0, d => { const f = rr(240, 420); [1, 2.02, 3.05, 4.13, 5.3].forEach((q, i) => mode(d, f * q, .7 / (1 + i), .35 / (1 + i * .5))); noise(d, .6, .006); })],
     thunk: [2, () => make(.14, d => { mode(d, 210, 1, .022); noise(d, .3, .006); lp(d, 1900); })],
     // interface: relay clicks and a stamped key
@@ -93,9 +99,10 @@ export function createAudio() {
     drone = loop(brown, 'bandpass', 62, 7); whoosh = loop(white, 'bandpass', 260, 1.3); cutter = loop(white, 'bandpass', 3400, 2.2);
     const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), og = ctx.createGain(), of = ctx.createBiquadFilter(); o1.type = 'sawtooth'; o2.type = 'square'; o1.frequency.value = 118; o2.frequency.value = 237.3; of.type = 'lowpass'; of.frequency.value = 1300; og.gain.value = 0; o1.connect(of); o2.connect(of); of.connect(og); og.connect(dry); o1.start(); o2.start(); cutter.og = og; cutter.o1 = o1;
     lance = loop(white, 'bandpass', 2100, .5); lance.lo = loop(brown, 'lowpass', 420); quakeL = loop(brown, 'lowpass', 60); // oxygen roar; ground rumble
+    roar = loop(brown, 'lowpass', 380); surf = loop(white, 'bandpass', 1300, .35); lap = loop(brown, 'bandpass', 520, 1.1); // wave body, its hiss, and calm water against walls
     const w1 = ctx.createOscillator(), wf = ctx.createBiquadFilter(), wg2 = ctx.createGain(); w1.type = 'sawtooth'; w1.frequency.value = 70; wf.type = 'lowpass'; wf.frequency.value = 700; wg2.gain.value = 0; w1.connect(wf); wf.connect(wg2); wg2.connect(dry); w1.start(); motor = { o: w1, g: wg2, f: wf };
     // render the banks a slice at a time, the ones needed first in front
-    const jobs = []; for (const n of ['click', 'key', 'thunk', 'hammer', 'crack', 'thud', 'boom', 'glass', 'creak', 'cannon', 'groan', 'pebble', 'tinkle', 'clang', 'clank', 'twang', 'chirp']) { bank[n] = null; const [c, fn] = RECIPES[n]; for (let k = 0; k < c; k++) jobs.push([n, fn, k]); }
+    const jobs = []; for (const n of ['click', 'key', 'thunk', 'hammer', 'crack', 'thud', 'boom', 'glass', 'creak', 'cannon', 'groan', 'pebble', 'tinkle', 'clang', 'clank', 'twang', 'chirp', 'splash', 'drip', 'bucket']) { bank[n] = null; const [c, fn] = RECIPES[n]; for (let k = 0; k < c; k++) jobs.push([n, fn, k]); }
     const step = () => { const t0 = performance.now(); while (jobs.length && performance.now() - t0 < 9) { const [n, fn, k] = jobs.shift(); (bank[n] || (bank[n] = [])).push(fn(k)); } if (jobs.length) setTimeout(step, 4); }; step();
   }
 
@@ -125,6 +132,10 @@ export function createAudio() {
         case 'powder': play('pebble', .2 + (ev.s ?? .5) * .25, { p, gap: .07, rate: rr(.6, .9) }); patter = Math.min(3, patter + .1); break;
         case 'creak': { const f = ev.f ?? .5; play(R() < .35 + f * .3 ? 'groan' : 'creak', .22 + f * .4, { p, gap: .5, rate: rr(.62, 1.05) * slow, send: .45 }); break; }
         case 'glass': play('glass', .2 + (ev.imp ?? .5) * .35, { p, gap: .045, rate: rr(.8, 1.25), send: .22 }); play('tinkle', .16, { p, delay: rr(.35, .9), gap: .07 }); break;
+        case 'bucketIn': play('bucket', 1.15, { p, gap: .5, send: .6 }); play('thud', .9, { p, gap: .1, rate: .6, send: .5 }); play('glass', .1, { p, delay: .2, gap: .2 }); patter = 2; rumbleE += .8; break;
+        case 'bucketTip': play('groan', .6, { p, gap: .4, rate: .7, send: .6 }); play('creak', .4, { p, delay: .25, gap: .3, rate: .6, send: .5 }); break;
+        case 'bucketOut': play('bucket', .16, { p, gap: .5, rate: 1.7, send: .7 }); break;
+        case 'splash': { const k = ev.s ?? .5; play('splash', .12 + k * .5, { p, gap: .07, rate: rr(.8, 1.25) - k * .3, send: .3 }); if (k > .7) play('thud', k * .4, { p, gap: .14, rate: .75 }); break; }
         case 'winchOn': play('clank', .5, { p, gap: .1, send: .25 }); break;
         case 'lance': if (R() < .25) play('pebble', .1, { p, gap: .12, rate: rr(1.4, 2) }); break;
         case 'rebarSnap': play('twang', .3, { p, gap: .08, rate: rr(.6, 1.2), send: .25 }); break;
@@ -136,6 +147,7 @@ export function createAudio() {
       if (!ctx) return;
       if (name === 'cutOn' || name === 'cutOff') { const on = name === 'cutOn' && !muted; to(cutter.g.gain, on ? .11 : 0, on ? .02 : .06); to(cutter.og.gain, on ? .07 : 0, on ? .02 : .06); return; }
       if (name === 'lanceOn' || name === 'lanceOff') { lanceOn = name === 'lanceOn' && !muted ? 1 : 0; to(lance.g.gain, lanceOn * .17, lanceOn ? .05 : .1); to(lance.lo.g.gain, lanceOn * .8, lanceOn ? .04 : .12); if (lanceOn) play('hammer', .15, { rate: 2, gap: .3 }); return; }
+      if (name === 'drain') { play('splash', .3, { gap: .1, rate: .5, send: .3 }); return; }
       if (name === 'release') { play('clank', .4, { gap: .05, rate: .7, send: .2 }); play('thunk', .4, { gap: .05 }); return; }
       if (name === 'tick') return play('click', .3, { ui: 1, gap: .05, rate: .8 });
       if (name === 'cannon') return play('cannon', .75 + (v || 0) * .3, { gap: .05, rate: 1.12 - (v || 0) * .25, send: .45 });
@@ -157,6 +169,10 @@ export function createAudio() {
       if (lanceOn) to(lance.f.frequency, 1700 + R() * 900, .05);
       const qk = stats && stats.quake && stats.quake.on ? stats.quake : null; if (qk) { const a = Math.min(1, Math.hypot(...(qk.a || [0, 0])) * 8 + .25 + (qk.res || 0) * .3); to(quakeL.g.gain, live * a * 1.7, .06); to(quakeL.f.frequency, 55 + a * 70, .1); } else to(quakeL.g.gain, 0, .35);
       const wn = stats && stats.winch, T = wn && wn.held ? wn.t || 0 : 0; to(motor.g.gain, live * (wn && wn.held ? .035 + T * .05 : 0), .07); to(motor.o.frequency, 92 - T * 40, .1); to(motor.f.frequency, 380 + T * 800, .1); tense -= dt * live; if (T > .45 && tense <= 0) { play('creak', .1 + T * .22, { p: wn.a, gap: .2, rate: rr(1.1, 1.6), send: .3 }); tense = rr(.5, 1.4); }
+      const wt = stats && stats.water, wr = wt ? Math.min(1, wt.rate || 0) : 0, still = wt ? Math.min(1, (wt.pooled || 0) / 250) : 0;
+      to(roar.g.gain, live * Math.pow(wr, .75) * 1.5, .12); to(roar.f.frequency, 180 + wr * 520, .15); to(surf.g.gain, live * wr * wr * .2, .12); to(surf.f.frequency, 900 + wr * 900, .2);
+      const lt = ctx.currentTime; to(lap.g.gain, live * still * (1 - Math.min(1, wr * 2.5)) * (.05 + .1 * Math.max(0, Math.sin(lt * 1.9) * Math.sin(lt * .53 + 1))), .15);
+      dripT -= dt * live; if (dripT <= 0) { dripT = rr(.12, .9); if (wt && wr < .5 && (wt.pooled + wt.moving) > 5) play('drip', rr(.03, .1), { gap: .05, rate: rr(.7, 1.4), p: [rr(-10, 10), 2, rr(-10, 10)], send: .5 }); }
       birdT -= dt; if (birdT <= 0) { birdT = rr(5, 14); if (rumbleE < .05 && strain < .4) { const x = [rr(-60, 60), 30, -60]; play('chirp', .035, { rate: rr(.85, 1.15), p: x, send: .5 }); if (R() < .6) play('chirp', .03, { rate: rr(.9, 1.2), delay: .45, gap: 0, p: x, send: .5 }); } }
     },
     _debug: { get bank() { return bank; }, get ctx() { return ctx; }, get voices() { return voices.length; } },

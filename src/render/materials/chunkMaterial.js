@@ -34,7 +34,7 @@ const fragSurface = /* glsl */`
   if(m == 0){                                     // RAW: fresh fracture, pebble aggregate in pale mortar
     vec3 mortar = vec3(0.60,0.575,0.535)*(0.80+0.34*nS.g);
     vec3 st = mix(vec3(0.30,0.31,0.33), vec3(0.56,0.46,0.36), ag.a); st = mix(st, vec3(0.70,0.68,0.64), step(0.82, ag.a));
-    col = mix(mortar, st, ag.b*0.85); col *= 0.78+0.36*nS.b; col *= mix(0.42, 1.0, max(smoothstep(0.0,0.22,vK.z), min(vLoose*4.0,1.0)));   // pristine joints read as dark hairlines, broken faces as pale rubble
+    col = mix(mortar, st, ag.b*0.85); col *= 0.78+0.36*nS.b; col *= 0.80;   // constant on purpose: fracture faces must not brighten when a piece is damaged or comes loose
     bump = (ag.rg*2.0-1.0)*1.25 + (nS.gb-0.5)*0.7; ro = 0.95;
   } else if(m == 1){                              // EXT: tinted cast facade with panel joints, tie holes and rain streaks
     col = uExt*(0.86+0.22*nL.r)*(0.93+0.13*nS.g);
@@ -138,17 +138,11 @@ const fragSurface = /* glsl */`
     float line = grow > 0.0 ? 1.0-smoothstep(wd*0.35, wd+aa*0.10+0.004, cr.r) : 0.0;
     float g2 = clamp(dmg*2.2-0.8-cr.a*0.7, 0.0, 1.0);
     float line2 = g2 > 0.0 ? 1.0-smoothstep(g2*0.05, g2*0.11+aa*0.2+0.004, cr.g) : 0.0;
-    float halo = grow*(1.0-smoothstep(wd, wd+0.16, cr.r));
-    if(m != 0) { col = mix(col, vec3(0.66,0.63,0.58), halo*0.42);
-      float sp = dmg*0.9 + cr.a*0.45 - 0.40 + (cr.b-0.5)*0.35, spall = smoothstep(0.56,0.61,sp)*step(0.35,dmg); col *= 1.0-0.45*smoothstep(0.50,0.56,sp)*(1.0-spall)*step(0.35,dmg);
-      vec3 raw = mix(vec3(0.47,0.445,0.41), mix(vec3(0.27,0.27,0.29),vec3(0.48,0.39,0.30),ag.a), ag.b*0.85)*(0.8+0.35*nS.g); if(m == 11) raw *= vec3(0.98,0.66,0.52);
-      col = mix(col, raw, spall); bump = mix(bump, (ag.rg*2.0-1.0)*1.3, spall); }
-    float ln = max(line, line2*0.8); col *= 1.0-0.86*ln; bump += (cr.rg-0.5)*ln;
+    // cracks are lines, never a tint: they fade out where they would only average to grey (the load view tells the load, not the finish)
+    float ln = max(line, line2*0.8)*clamp(1.35-aa*2.2, 0.0, 1.0); col *= 1.0-0.86*ln; bump += (cr.rg-0.5)*ln;
   }
-  col = mix(col, vec3(0.018,0.016,0.015)*(0.7+nS.g), clamp(min(vK.w,1.0)*1.25*(0.55+0.75*nL.r+0.3*nS.b), 0.0, 0.96));
-  // loose, broken pieces carry a coat of pale concrete dust on their upper sides
+  // finish stays even: no soot, no dust coat, nothing that gives away what is about to fall
   float loose = vLoose, heat = max(vK.w-1.0, 0.0);
-  col = mix(col, vec3(0.54,0.515,0.475), loose*clamp(dlWN.y*0.55+0.12,0.0,1.0)*(m==0?0.35:0.60)*smoothstep(0.25,0.7,nS.g+0.15));
 
   // ---- cheap ambient occlusion: storey junctions, interior depth, ground contact ----
   float ao = 1.0;
@@ -161,7 +155,7 @@ const fragSurface = /* glsl */`
     } else if(m == 0) ao *= mix(1.0,0.45,inside);
     if(m == 1 || m == 11) ao *= wall ? 1.0 : (rn.y<0.0 ? 0.55 : 1.0);
   }
-  ao = mix(ao, 0.92, loose);
+  ao = mix(ao, max(ao, 0.92), loose);   // daylight returns only once a piece has really left its room
   ao *= mix(0.62, 1.0, smoothstep(0.0, 1.6, vDlW.y));
   dlEm = heat > 0.0 ? dlHeat(clamp(heat*(1.12 - 0.9*(1.0-heat)*nL.g - 0.25*nS.b*(1.0-heat)), 0.0, 1.0)) : vec3(0.0);
   dlAO = ao; dlBump = bump; dlRo = ro; dlMe = me;
@@ -186,7 +180,7 @@ export function makeChunkMaterial(cut = false) {
       vec3 tU = abs(rn.y) > 0.92 ? vec3(1.0,0.0,0.0) : normalize(cross(vec3(0.0,1.0,0.0), rn)); vec3 tV = cross(rn, tU);
       if(rn.y > 0.92) tV = -tV;
       vUV = vec2(dot(position,tU), dot(position,tV)); vRest = position; vDlW = dlP; dlWN = dlN; vRN = rn;
-      vK = vec4(float(dlmat), dlc0.y, dlc0.z, dlc1.w); vSt = vec3(dlmeta.xy, step(1.5, aC.w)); vIn = aC.z*0.001; vLoose = smoothstep(0.25, 3.2, dlMoved);
+      vK = vec4(float(dlmat), dlc0.y, dlc0.z, dlc1.w); vSt = vec3(dlmeta.xy, step(1.5, aC.w)); vIn = aC.z*0.001; vLoose = smoothstep(1.5, 9.0, dlMoved);
       vT = (viewMatrix*vec4(dlQ(dlB0(int(dlc0.x+0.5)), tU),0.0)).xyz;`)
       .replace('#include <begin_vertex>', 'vec3 transformed = dlP;')
       // Faces inside intact joints (aC.w, see chunks.js) are often seen edge-on: their depth slope is so steep that the sample position error

@@ -15,7 +15,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 const TOOLS = [
   { id: 'look', name: 'Look', kind: 'look' }, { id: 'hammer', name: 'Hammer', kind: 'hold' }, { id: 'c4', name: 'C4', kind: 'place' }, { id: 'ball', name: 'Ball', kind: 'grab' }, { id: 'cannon', name: 'Cannon', kind: 'tapRepeat' },
-  { id: 'cut', name: 'Cutter', kind: 'slice' }, { id: 'lance', name: 'Lance', kind: 'grab' }, { id: 'winch', name: 'Winch', kind: 'grab' }, { id: 'drop', name: 'Weight', kind: 'tap' }, { id: 'quake', name: 'Quake', kind: 'look' },
+  { id: 'cut', name: 'Cutter', kind: 'slice' }, { id: 'lance', name: 'Lance', kind: 'grab' }, { id: 'winch', name: 'Winch', kind: 'grab' }, { id: 'drop', name: 'Weight', kind: 'tap' }, { id: 'quake', name: 'Quake', kind: 'look' }, { id: 'wave', name: 'Wave', kind: 'tap' },
 ];
 const SPEEDS = [.25, .6, 1], speedName = v => v === .25 ? '¼×' : v === 1 ? '1×' : v + '×';
 const MATERIALS = [[300, 'Foam'], [650, 'Pumice'], [1000, 'Water'], [2400, 'Concrete'], [7870, 'Iron'], [11340, 'Lead'], [19000, 'Tungsten']];
@@ -29,10 +29,11 @@ const num = n => Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ',');
 export function createUI({ world, send, audio, fx, buildings, onBuilding, onReset, current, quality }) {
   const hud = $('#hud') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'hud' })), canvas = $('#view');
   const S = { // everything the player can set
-    tool: 'hammer', hammer: .38, c4: .45, stagger: .12, lance: .5, winch: .6, wmass: .5, wh: .4, amp: .45, freq: .45, mass: .5, speed: .42, dens: .72, rad: .45, time: .6, load: false,
+    tool: 'hammer', hammer: .38, c4: .45, stagger: .12, lance: .5, winch: .6, wmass: .5, wh: .4, amp: .45, freq: .45, wave: .45, mass: .5, speed: .42, dens: .72, rad: .45, time: .6, load: false,
     tips: store.get('tips', false), sound: store.get('sound', true), buzz: store.get('buzz', true), quality: quality || 'high', building: current || (buildings[0] && buildings[0].id),
   };
   const speed = () => 15 + 145 * Math.pow(S.speed, 1.35), radius = () => .2 + .9 * S.rad, dens = () => density(S.dens);
+  const cubic = v => Math.round(v / (v < 100 ? 1 : 10)) * (v < 100 ? 1 : 10) >= 1 ? (Math.round(v / (v < 100 ? 1 : 10)) * (v < 100 ? 1 : 10)).toLocaleString('en-US') + ' m³' : '0 m³';
   const HZ = 4 / .3, freq = () => .3 * Math.pow(HZ, S.freq), dropH = () => Math.round(5 + 55 * S.wh); // log frequency scale 0.3..4 Hz
 
   // ---- markup --------------------------------------------------------------------------------------
@@ -75,11 +76,12 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
       <div class="pane" data-p="lance">${slider('lance', 'Heat')}<p class="say">Hold to burn through. Drag to carve.</p></div>
       <div class="pane" data-p="winch">${slider('winch', 'Pull')}<p class="say wtx"></p><button class="btn" type="button" data-do="unhook" disabled>Unhook</button></div>
       <div class="pane cn" data-p="drop">${slider('wmass', 'Weight')}${slider('wh', 'Drop height')}</div>
+      <div class="pane wv" data-p="wave">${slider('wave', 'Size')}<div class="wr tn"><p class="say">Tap where the wave should hit.</p><div class="wm" hidden><span>Moving <b></b></span><span>Standing <b></b></span><u><i></i><i></i></u></div></div><button class="btn" type="button" data-do="drain" disabled>Drain</button></div>
       <div class="pane qk" data-p="quake">${slider('amp', 'Shake')}<div class="fq">${slider('freq', 'Rhythm')}<i class="nat" hidden></i></div><button class="det shake" type="button" data-do="shake" aria-pressed="false"><span>Start</span></button></div>
     </div>
-    <div class="plate dock" role="radiogroup" aria-label="Tools">${TOOLS.map((t, i) => `<button class="tool" type="button" role="radio" data-tool="${t.id}" title="${t.name} (${(i + 1) % 10})">${TOOL_ICONS[t.id]}<span>${t.name}</span>${t.id === 'c4' ? '<em class="tn" hidden></em>' : ''}</button>`).join('')}</div>
+    <div class="plate dock" role="radiogroup" aria-label="Tools">${TOOLS.map((t, i) => `<button class="tool" type="button" role="radio" data-tool="${t.id}" title="${t.name} (${i < 10 ? (i + 1) % 10 : '-'})">${TOOL_ICONS[t.id]}<span>${t.name}</span>${t.id === 'c4' ? '<em class="tn" hidden></em>' : ''}</button>`).join('')}</div>
   </div>
-  <div class="strip" hidden><button class="bub" type="button" data-do="picker" aria-label="Tools" aria-expanded="false"><span></span><em class="tn" hidden></em></button><button class="key sq load-b" type="button" data-do="load" aria-pressed="false" aria-label="Load view">${ICONS.load}<i class="lamp" style="background:${RAMP_CSS}"></i></button><button class="key sq pause-b" type="button" data-do="pause" aria-pressed="false" aria-label="Pause">${ICONS.pause}</button><span class="s-main"><button class="det s-c4" type="button" data-do="boom" disabled><span>Detonate</span><b class="tn">0</b></button><button class="det shake s-q" type="button" data-do="shake" aria-pressed="false"><span>Start</span></button></span><button class="key sq" type="button" data-do="mini" aria-label="Show controls" title="Show controls (H)">${ICONS.show}</button><u class="s-bar"><i></i></u></div>
+  <div class="strip" hidden><button class="bub" type="button" data-do="picker" aria-label="Tools" aria-expanded="false"><span></span><em class="tn" hidden></em></button><button class="key sq load-b" type="button" data-do="load" aria-pressed="false" aria-label="Load view">${ICONS.load}<i class="lamp" style="background:${RAMP_CSS}"></i></button><button class="key sq pause-b" type="button" data-do="pause" aria-pressed="false" aria-label="Pause">${ICONS.pause}</button><span class="s-main"><button class="det s-c4" type="button" data-do="boom" disabled><span>Detonate</span><b class="tn">0</b></button><button class="det shake s-q" type="button" data-do="shake" aria-pressed="false"><span>Start</span></button><button class="btn s-w" type="button" data-do="drain" disabled>Drain</button></span><button class="key sq" type="button" data-do="mini" aria-label="Show controls" title="Show controls (H)">${ICONS.show}</button><u class="s-bar"><i></i></u></div>
   <div class="toast tn" role="status" hidden></div>
   <div class="busy" hidden><div class="plate"><b></b><i><u></u></i></div></div>
   <div class="sheet" hidden><div class="scrim" data-do="close"></div><section class="plate" role="dialog" aria-modal="true"><header><h2></h2><button class="key sq" type="button" data-do="close" aria-label="Close">${ICONS.close}</button></header><div class="body"></div></section></div>`;
@@ -93,7 +95,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   const FMT = {
     hammer: v => hammerWord(v), c4: v => v < .25 ? 'Small' : v < .6 ? 'Medium' : v < .87 ? 'Large' : 'Huge', stagger: v => v < .01 ? 'All at once' : (v * .6).toFixed(2) + ' s',
     mass: v => wreckBall ? tonnes(4.18879 * wreckBall.r ** 3 * wreckBall.density) : v < .3 ? 'Light' : v < .7 ? 'Medium' : 'Heavy', speed: () => Math.round(speed()) + ' m/s', dens: () => matName(dens()), rad: () => tonnes(4.18879 * radius() ** 3 * dens()),
-    lance: v => v < .3 ? 'Red hot' : v < .7 ? 'White hot' : 'Blinding', winch: v => v < .3 ? 'Steady' : v < .7 ? 'Strong' : 'Brutal', wmass: v => tonnes(8 * (.7 + v * 1.3) ** 3 * 7800), wh: () => dropH() + ' m',
+    lance: v => v < .3 ? 'Red hot' : v < .7 ? 'White hot' : 'Blinding', winch: v => v < .3 ? 'Steady' : v < .7 ? 'Strong' : 'Brutal', wmass: v => tonnes(8 * (.7 + v * 1.3) ** 3 * 7800), wh: () => dropH() + ' m', wave: v => cubic(400 + 2200 * v ** 1.3),
     amp: v => v < .25 ? 'Tremor' : v < .55 ? 'Strong' : v < .85 ? 'Severe' : 'Ruinous', freq: () => freq().toFixed(1) + ' Hz',
   };
   let wreckBall = null, massT = 0, notch = {};
@@ -105,8 +107,9 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   });
 
   // ---- tools --------------------------------------------------------------------------------------
-  const run = { t: 0, on: false, hits: 0, charges: 0, balls: 0, cuts: 0, swings: 0, drops: 0, pulls: 0, down: 0, stood: 1 }; // one attempt, for the result card
+  const run = { t: 0, on: false, hits: 0, charges: 0, balls: 0, cuts: 0, swings: 0, drops: 0, pulls: 0, waves: 0, down: 0, stood: 1 }; // one attempt, for the result card
   const began = () => { if (!run.on && !run.down) { run.on = true; run.t = 0; } if (!el.hint.hidden) hideHint(); };
+  let water = null; // stats.water while there is any
   const inTool = t => S.tool === t;
   function showBall() { const w = canvas.clientWidth, h = canvas.clientHeight, r = input.ray(w * (w > h ? .3 : .16), h * .42); send({ c: 'wreck', on: true, o: r.o, d: r.d, mass: S.mass }); }
   function setTool(id, quiet) {
@@ -158,6 +161,12 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   function sendQuake() { const e = world.three.camera.matrixWorld.elements; send({ c: 'quake', on: true, amp: S.amp, freq: freq(), dir: Math.atan2(e[2], e[0]) }); }
   function shake(b) { if (b === shaking) return; shaking = b; if (b) { if (S.time === 0) setTime(.6); began(); sendQuake(); buzz([20, 30, 20, 30, 40]); } else send({ c: 'quake', on: false }); for (const k of hud.querySelectorAll('.shake')) { k.setAttribute('aria-pressed', b); k.classList.toggle('run', b); k.firstElementChild.textContent = b ? 'Stop' : 'Start'; } }
 
+  // Water: how much is on the move and how much has settled
+  function paintWater() {
+    const w = water; for (const b of hud.querySelectorAll('[data-do=drain]')) b.disabled = !w; $('.wr .say', hud).hidden = !!w; $('.wm', hud).hidden = !w; if (!w) return;
+    const [m, s] = hud.querySelectorAll('.wm b'), [a, b] = hud.querySelectorAll('.wm i'), T = Math.max(1, w.total), mv = w.bucket + w.moving; m.previousSibling.nodeValue = w.bucket < 1 && w.rate < .02 ? 'Trapped ' : 'Moving '; m.textContent = cubic(mv); s.textContent = cubic(w.pooled); a.style.transform = `scaleX(${clamp((mv + w.pooled) / T, 0, 1)})`; b.style.transform = `scaleX(${clamp(w.pooled / T, 0, 1)})`;
+  }
+
   let lastSwing = -9;
   const input = createInput(canvas, world, {
     kind: () => TOOLS.find(t => t.id === S.tool).kind, holdEvery: () => S.tool === 'cannon' ? 330 : 245, any() { audio.unlock(); }, 
@@ -172,6 +181,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
         case 'c4': c4.act(c); break;
         case 'winch': hook(c); break;
         case 'lance': burn = [c.x, c.y]; began(); run.cuts++; sendBurn(); audio.ui('lanceOn'); setTimeout(() => { if (!input.dragging) { burn = null; audio.ui('lanceOff'); } }, 220); break;
+        case 'wave': if (S.time === 0) setTime(S.speedV || .6); began(); run.waves++; send({ c: 'wave', o: r.o, d: r.d, size: S.wave }); buzz(14); break;
         case 'drop': began(); run.drops++; send({ c: 'drop', o: r.o, d: r.d, mass: S.wmass, height: dropH() }); audio.ui('release'); buzz([10, 30, 10]); break;
         case 'cannon': began(); run.balls++; send({ c: 'cannon', o: r.o, d: r.d, speed: speed(), density: dens(), radius: radius() }); audio.ui('cannon', S.rad); fx.muzzle && fx.muzzle(r.o, r.d); buzz(26); break;
         case 'cut': began(); run.cuts++; send({ c: 'cutTap', o: r.o, d: r.d }); audio.ui('cutOn'); setTimeout(() => cutting || audio.ui('cutOff'), 150); trail = [[c.x - 34, c.y + 9, performance.now()], [c.x + 34, c.y - 9, performance.now()]]; buzz(10); break;
@@ -196,9 +206,9 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
 
   // ---- quiet HUD: everything folds into one strip, and steps aside by itself while you drag or it falls -----
   function setMini(b) { hud.classList.toggle('mini', b); hud.classList.remove('picking'); el.strip.hidden = !b; if (b) { c4.shut(); if (hud.classList.contains('phasing')) c4.togglePhases(false); } $('.bub', hud).setAttribute('aria-expanded', false); placeNotch(); }
-  let fingerT = 0, collapseT = 0, standWas = 1;
+  let waveT = 0, fingerT = 0, collapseT = 0, standWas = 1;
   function peek(dt) {
-    if (fingerT > 0) fingerT += dt; if (collapseT > 0) collapseT -= dt;
+    if (fingerT > 0) fingerT += dt; if (collapseT > 0) collapseT -= dt; if (waveT > 0) { waveT -= dt; if (water && (water.bucket > 1 || water.rate > .15)) collapseT = Math.max(collapseT, .5); }
     const fell = standWas - lastStand; standWas += (lastStand - standWas) * Math.min(1, dt * 1.5); if (fell > .05 && run.on && collapseT <= 0) collapseT = 3; else if (fell > .05 && collapseT > 0) collapseT = Math.max(collapseT, 1.2);
     hud.classList.toggle('peek', (fingerT > .18 || collapseT > 0 || (downT > 0 && !!run.down)) && el.sheet.hidden && !hud.classList.contains('phasing'));
   }
@@ -223,7 +233,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   function banner(text, hot, key = text, cool = 9) { if (title.active || run.down || (banCd[key] || 0) > clock) return; banCd[key] = clock + cool; el.banner.innerHTML = `<span class="${hot ? 'hot' : ''}">${text}</span>`; banT = 2.3; }
   function plural(n, w, p = w + 's') { return n ? `${num(n)} ${n === 1 ? w : p}` : ''; }
   function showResult() {
-    const b = buildings.find(x => x.id === S.building), used = [plural(run.charges, 'charge'), plural(run.swings, 'swing'), plural(run.balls, 'cannonball'), plural(run.cuts, 'cut'), plural(run.drops, 'drop'), plural(run.pulls, 'pull')].filter(Boolean).slice(0, 3).join(', ');
+    const b = buildings.find(x => x.id === S.building), used = [plural(run.charges, 'charge'), plural(run.swings, 'swing'), plural(run.balls, 'cannonball'), plural(run.cuts, 'cut'), plural(run.drops, 'drop'), plural(run.pulls, 'pull'), plural(run.waves, 'wave')].filter(Boolean).slice(0, 3).join(', ');
     el.banner.innerHTML = ''; el.result.innerHTML = `<button class="x" type="button" data-do="resClose" aria-label="Dismiss">${ICONS.close}</button><h2>It's down</h2><p class="tn"><b>${Math.max(1, Math.round(run.t))} s</b>${used ? `<span>${used}</span>` : ''}<span>${num(pieces)} pieces</span></p><div><button class="btn hotb" type="button" data-do="rebuild">Play again</button><button class="btn" type="button" data-do="nextSite">Next building</button></div>`;
     el.result.hidden = false; el.result.setAttribute('aria-label', `${b ? b.name : 'Building'} is down`); buzz([20, 60, 20]); paintTip();
   }
@@ -246,7 +256,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   function closeSheet() { if (el.sheet.hidden) return; el.sheet.hidden = true; if (opener && opener.focus) opener.focus({ preventScroll: true }); }
   function hideHint() { el.hint.hidden = true; store.set('hinted', true); }
 
-  function resetRun() { Object.assign(run, { t: 0, on: false, charges: 0, balls: 0, cuts: 0, swings: 0, drops: 0, pulls: 0, down: 0 }); c4.reset(); near.reset(); shake(false); winch = pull = hookAt = null; collapseT = 0; standWas = lastStand = 1; tips = []; tipsAt = clock + .8; el.result.hidden = true; el.banner.innerHTML = ''; banCd = {}; strain = shownStrain = 0; downT = 0; wreckNow = null; wt = null; trail = []; audio.ui('cutOff'); paintTip(); }
+  function resetRun() { Object.assign(run, { t: 0, on: false, charges: 0, balls: 0, cuts: 0, swings: 0, drops: 0, pulls: 0, waves: 0, down: 0 }); water = null; waveT = 0; c4.reset(); near.reset(); shake(false); winch = pull = hookAt = null; collapseT = 0; standWas = lastStand = 1; tips = []; tipsAt = clock + .8; el.result.hidden = true; el.banner.innerHTML = ''; banCd = {}; strain = shownStrain = 0; downT = 0; wreckNow = null; wt = null; trail = []; audio.ui('cutOff'); paintTip(); }
   let ballAgain = 0;
   function rebuild() { resetRun(); fx.clear(); onReset(); if (S.tool === 'ball') ballAgain = .7; }
   function goSite(id) { closeSheet(); S.building = id; paintSite(); resetRun(); fx.clear(); onBuilding(id); if (S.tool === 'ball') ballAgain = .7; }
@@ -256,7 +266,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   const DO = {
     sites: () => openSheet('sites'), settings: () => openSheet('settings'), close: () => { click(); closeSheet(); }, rebuild: () => { click('open'); rebuild(); }, load: () => setLoad(!S.load), tips: () => setTips(!S.tips), boom: () => { if (hud.classList.contains('picking')) DO.picker(); c4.detonate(); },
     pause: () => setTime(S.time ? 0 : S.speedV || .6), speed: () => setTime(SPEEDS[(SPEEDS.indexOf(S.speedV || .6) + 1) % SPEEDS.length]), mini: () => { autoMini = false; click('toggle'); setMini(!hud.classList.contains('mini')); }, picker: () => { const b = hud.classList.toggle('picking'); $('.bub', hud).setAttribute('aria-expanded', b); if (!b) c4.shut(); click(b ? 'open' : 'click'); placeNotch(); },
-    undo: () => c4.undo(), phases: () => c4.togglePhases(), retag: () => c4.setMode('group'), strip: () => c4.setMode('remove'), editDone: () => c4.setMode('place'), clearG: () => c4.clear(S.g), shake: () => shake(!shaking), unhook: () => { send({ c: 'winchOff' }); winch = pull = null; click(); },
+    undo: () => c4.undo(), phases: () => c4.togglePhases(), retag: () => c4.setMode('group'), strip: () => c4.setMode('remove'), editDone: () => c4.setMode('place'), clearG: () => c4.clear(S.g), shake: () => shake(!shaking), drain: () => { send({ c: 'waterClear' }); audio.ui('drain'); click(); }, unhook: () => { send({ c: 'winchOff' }); winch = pull = null; click(); },
     floorUp: () => near.step(1), floorDown: () => near.step(-1), nearOut: () => near.out(),
     c4clear: () => c4.clear(), home: () => { near.reset(); world.resetView(); click(); closeSheet(); }, clearBalls: () => { send({ c: 'clearBalls' }); click(); closeSheet(); }, hintOk: () => { hideHint(); click(); }, hintShow: () => { closeSheet(); el.hint.hidden = false; click(); },
     tipPrev: () => { showTip(tipI - 1); click(); }, tipNext: () => { showTip(tipI + 1); click(); }, resClose: () => { el.result.hidden = true; click(); }, nextSite: () => { const i = buildings.findIndex(x => x.id === S.building); click('open'); goSite(buildings[(i + 1) % buildings.length].id); },
@@ -270,7 +280,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   function applyQuality() { world.setQuality(S.quality); fx.setQuality(S.quality); send({ c: 'quality', quality: S.quality }); }
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'Escape') return closeSheet(); if (title.active || !el.sheet.hidden) return;
-    const k = e.key.toLowerCase(); if (near.key(k, true)) return; if (k >= '0' && k <= '9') setTool(TOOLS[(+k + 9) % 10].id); else if (k === 'h') DO.mini(); else if (k === 'z') c4.undo(); else if (k === 'l') setLoad(!S.load); else if (k === 't') setTips(!S.tips); else if (k === 'r') DO.rebuild(); else if (k === 'enter' && !(e.target.closest && e.target.closest('button'))) c4.detonate(); else if (k === ' ' && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); DO.pause(); }
+    const k = e.key.toLowerCase(); if (near.key(k, true)) return; if (k >= '0' && k <= '9') setTool(TOOLS[(+k + 9) % 10].id); else if (k === '-') setTool('wave'); else if (k === 'h') DO.mini(); else if (k === 'z') c4.undo(); else if (k === 'l') setLoad(!S.load); else if (k === 't') setTips(!S.tips); else if (k === 'r') DO.rebuild(); else if (k === 'enter' && !(e.target.closest && e.target.closest('button'))) c4.detonate(); else if (k === ' ' && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); DO.pause(); }
   });
   addEventListener('keyup', e => near.key(e.key.toLowerCase(), false));
 
@@ -282,7 +292,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     clock += dt; if (run.on && !run.down && S.time > 0) run.t += dt; input.update(dt);
     if (audio.setView) audio.setView(world.three.camera);
     if (stats) {
-      wreckNow = stats.wreck || null; quakeNow = stats.quake || null; if (stats.winch) { winch = stats.winch; hookT = 0; } else if ((hookT -= dt) <= 0) winch = null; strain = clamp(stats.strain || 0, 0, 1); pieces = stats.chunks || pieces; if (stats.bodies > 1 && stats.rubble) pieces = Math.max(stats.chunks || 0, stats.rubble);
+      wreckNow = stats.wreck || null; quakeNow = stats.quake || null; water = stats.water && stats.water.bucket + stats.water.moving + stats.water.pooled > .5 ? stats.water : null; if (stats.winch) { winch = stats.winch; hookT = 0; } else if ((hookT -= dt) <= 0) winch = null; strain = clamp(stats.strain || 0, 0, 1); pieces = stats.chunks || pieces; if (stats.bodies > 1 && stats.rubble) pieces = Math.max(stats.chunks || 0, stats.rubble);
       if (stats.standing != null) lastStand = stats.standing;
     }
     if (wt) { const k = Math.exp(-dt * 9); if (Math.abs(grab[0]) + Math.abs(grab[1]) > .6) { grab[0] *= k; grab[1] *= k; wreckDirty = true; } if (wreckDirty || (held += dt) > .06) { wreckDirty = false; held = 0; sendTarget(); } }
@@ -300,6 +310,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
       if (!run.on) { rest = strain || rest; failAt = clock + .5; }
       if (run.on && !run.down) { if (strain > .95 && clock > failAt) banner('Structure failing', true, 'fail', 14); else if (strain > Math.max(.5, rest + .12)) banner('Load is shifting', false, 'shift', 16); }
       if (inTool('winch')) { const t = winch ? winch.t || 0 : 0; el.unhook.disabled = !winch; el.wtx.textContent = !winch ? 'Tap the building to hook the cable, then drag to pull.' : pull ? (t > .7 ? 'Cable is singing. Keep pulling.' : 'Pulling') : 'Hooked. Drag to pull.'; }
+      if (inTool('wave')) paintWater();
       if (inTool('quake')) { const n = quakeNow && quakeNow.nat; el.nat.hidden = !n; if (n) { const v = clamp(Math.log(n / .3) / Math.log(HZ), 0, 1), hit = Math.abs(v - S.freq) < .05; el.nat.style.setProperty('--v', v); el.nat.classList.toggle('hit', hit); } }
       if (S.tips && clock > tipsAt && !run.down) { tipsAt = clock + 2; send({ c: 'tips' }); }
     }
@@ -313,6 +324,8 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     switch (ev.e) {
       case 'c4': case 'c4off': case 'c4g': case 'c4ghost': case 'boomGroup': c4.event(ev); break;
       case 'pick': near.picked(ev); break;
+      case 'bucketIn': buzz([60, 30, 30]); break;
+      case 'bucketTip': collapseT = Math.max(collapseT, 2.2); waveT = 7; break; // stand aside for the show
       case 'winchOn': hookAt = ev.p; buzz(20); if (pull) sendPull(); break;
       case 'ball': if (ev.kind === 'wreck') { wreckBall = ev; paintSlider('mass'); } break;
       case 'tips': setTipList(ev.list); break;

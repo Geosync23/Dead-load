@@ -1,0 +1,3 @@
+// dust sent per second of a collapse, with how much is really moving
+import {Sim,ready} from '../src/sim/sim.js';await ready();const m=new Sim(process.argv[2],1,'med');m.cmd({c:'c4fill',mode:'columns',floors:'low3',size:.5});m.cmd({c:'boom'});let E={},ke=0;const t0=performance.now();let tot=0;
+for(let i=1;i<=1500&&performance.now()-t0<50000;i++){m.step();const f=m.frame();for(const e of f.events)if(['dust','powder','impact'].includes(e.e)){const o=E[e.e]||(E[e.e]=[0,0]);o[0]++;o[1]+=e.s??e.k??0;tot++;}if(i%150===0){console.log((i/60).toFixed(1)+'s',Object.entries(E).map(([k,v])=>k+' '+v[0]+' Σ'+v[1].toFixed(1)).join('  '),'| awake',m.awake,'moving',m.moving,'top',m.topY.toFixed(0));E={};}}console.log('total',tot);

@@ -36,6 +36,8 @@ Object.assign(TOOL_ICONS, {
   winch: svg(48, F('M4 38h24v4H4zM7 27l4-3 5 14h-6z') + `<circle cx="15" cy="26" r="11" fill="currentColor"/>` + `<g fill="none" stroke="var(--ico-bg)" stroke-width="1.8"><circle cx="15" cy="26" r="6.8"/><circle cx="15" cy="26" r="2.2"/></g>` + L('M15 15.2 37 9', 2.6) + F('M35 5.5h6V13h-6z') + L('M38 13v5.5c5 .6 6.8 7.3 2.6 9.3-3.7 1.8-7-1-6-4.3', 3.2)),
   // ballast block on its lifting eye
   drop: svg(48, L('M24 3v5', 3) + `<circle cx="24" cy="11" r="3.6" fill="none" stroke="currentColor" stroke-width="2.6"/>` + F('M9 15.5h30a1.5 1.5 0 0 1 1.5 1.5v17a1.5 1.5 0 0 1-1.5 1.5H9A1.5 1.5 0 0 1 7.5 34V17A1.5 1.5 0 0 1 9 15.5z') + H('M12 28h5l-4 4.5H9.5V31zM22 28h5l-4 4.5h-5zM32 28h5l-4 4.5h-5z') + P('M11 19h26v1.6H11z', 'opacity=".5"') + L('M12 40v3.5M24 40v5M36 40v3.5', 2.8)),
+  // an oversized bucket tipping out a wave
+  wave: svg(48, `<g transform="translate(4 -1) rotate(-108 28 15)">` + F('M16 6h24l-3.5 21h-17z') + F('M14.5 3h27v4.8h-27z') + H('M18.2 13.5h19.6l-.6 3.6H18.8z') + '</g>' + F('M18 13c-9 1-14 12-14 30h40v-4.5c-4 0-5-1.5-8-1.5s-5 2-9 2c-6 0-9-4-8-10 .5-4 1-6 1-8z') + L('M9 40.5c3.5-2.2 6-2.2 9.5 0s7 1.8 10.5 0 5.5-1.6 10 0', 1.8, 'style="stroke:var(--ico-bg)"')),
   // a trace of shaking ground under a block of flats
   quake: svg(48, F('M14 4h20v24H14z', 'transform="rotate(5 24 28)"') + `<g transform="rotate(5 24 28)" fill="var(--ico-bg)"><path d="M17.5 8h4.5v4h-4.5zM26 8h4.5v4H26zM17.5 15h4.5v4h-4.5zM26 15h4.5v4H26z"/></g>` + L('M3 36h8l3.5-6 5 13 5-15 4.5 12 3-4h13', 3, 'style="stroke:var(--hot)"')),
 });

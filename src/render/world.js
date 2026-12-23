@@ -42,6 +42,8 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
     tier = SHADOW[q] ? q : 'high'; const t = post.setTier(tier); water.setTier(tier); fit(); stat.ceil = 1; post.setScale(1); resize(W, H, dpr); void t;
   }
   /** sun shadow frustum around everything that moves */
+  let aim = null; const arrow = (() => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-0.55, 0, 0.1, 0.55, 0, 0.1, 0.42, 0, 0.72, -0.42, 0, 0.72, -1, 0, 0.7, 1, 0, 0.7, 0, 0, 1]), 3)); g.setIndex([0, 2, 1, 0, 3, 2, 4, 6, 5]);
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xff5a1f, transparent: true, opacity: 1, depthTest: false, side: THREE.DoubleSide, fog: false, toneMapped: false })); m.renderOrder = 30; m.visible = false; m.frustumCulled = false; m.matrixAutoUpdate = false; m.name = 'fx-aim'; scene.add(m); return m; })();
   function fit() { const b = bucket.visible ? pail : null; sky.fitShadow(info.height, info.footprint, SHADOW[tier], b, hood.extent); shadowDirty = true; }
   function resize(w, h, d = window.devicePixelRatio || 1) {
     W = Math.max(1, w); H = Math.max(1, h); dpr = d; const k = Math.min(d, post.TIERS[tier].dpr);
@@ -101,9 +103,11 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
     setWreck(w) { crane.set(w); shadowDirty = shadowDirty || !!w; },
     setWinch(w) { winch.set(w); },
     /** CONTRACT3: moving particles + flood sheet + bucket, see water.js */
+    /** the player is holding the bucket: show it standing there with an arrow on the ground */
+    setAim(b) { aim = b; arrow.visible = !!b; if (b) { arrow.position.set(b.p[0] + Math.sin(b.yaw) * b.r, 0.25, b.p[2] + Math.cos(b.yaw) * b.r); arrow.rotation.y = b.yaw; arrow.scale.set(b.r * 0.9, 1, 22); arrow.updateMatrix(); arrow.updateMatrixWorld(true); } },
     setWater(w, t = 1) {
-      const b = w?.bucket || null, had = bucket.visible; if (bucket.set(b)) shadowDirty = true;
-      if (bucket.visible !== had) { pail = b && [b.p[0], b.p[2], b.r + b.h * 0.6, b.h * 1.4]; fit(); }
+      const b = w?.bucket || aim, had = bucket.visible; if (bucket.set(b)) shadowDirty = true;
+      if (bucket.visible !== had || b && pail && Math.abs(pail[0] - b.p[0]) + Math.abs(pail[1] - b.p[2]) > 3) { pail = b && [b.p[0], b.p[2], b.r + b.h * 0.6, b.h * 1.4]; fit(); }
       post.setWet(!!w || !!extra?.active); water.set(w, t);
     },
     /** one full-screen effect after the water: { active: needs scene depth, busy: draw this frame, render(sceneRT, waterRT|null, camera) -> RT } (volumetric smoke) */

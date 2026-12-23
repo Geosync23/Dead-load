@@ -17,13 +17,14 @@ export class Gear{
   step(dt){const m=this.m;
     if(this.tail>0&&!this.q)this.tail-=dt;
     if(this.q){const q=this.q;q.on=Math.min(1,(q.on||0)+dt*1.5);this.ph+=dt*q.f*6.283;const n=this.nat(),r=q.f/n;q.res=1/Math.sqrt((1-r*r)**2+(.24*r)**2)/4.2;
-      const s=Math.sin(this.ph)*q.on,A=q.amp*6.5;this.ax=Math.cos(q.dir)*A*s;this.az=Math.sin(q.dir)*A*s;const k=Math.min(.16,A/(q.f*6.283)**2);this.off=[-Math.cos(q.dir)*k*s,-Math.sin(q.dir)*k*s];
+      const s=Math.sin(this.ph)*q.on,A=q.amp*6.5+20*q.amp**4;this.ax=Math.cos(q.dir)*A*s;this.az=Math.sin(q.dir)*A*s;const k=Math.min(.16+.16*q.amp**3,A/(q.f*6.283)**2);this.off=[-Math.cos(q.dir)*k*s,-Math.sin(q.dir)*k*s];
       // loose things feel the ground through friction
-      const vx=this.ax*dt*.8,vz=this.az*dt*.8;if(m.n%2===0)for(let i=1;i<m.slotHi;i++){const b=m.slots[i];if(!b?.rb||b.kind==='ball')continue;if(b.asleep&&(q.amp<.25||m.awake>m.q.awake||i%4!==m.n%4))continue;m.thaw(i);b.rb.applyImpulse({x:vx*2*(b.mass||b.pmass||0),y:0,z:vz*2*(b.mass||b.pmass||0)},true);b.slow=0;}
+      const g=Math.min(1,13/A),vx=this.ax*dt*.8*g,vz=this.az*dt*.8*g;if(q.amp>.55&&m.n%14===0){const h=m.hood?.find(h=>!h.sized&&m.rnd()<(q.amp-.45));if(h)m.rouse(h.first);} // a real one does not stop at the property line
+      if(m.n%2===0)for(let i=1;i<m.slotHi;i++){const b=m.slots[i];if(!b?.rb||b.kind==='ball')continue;if(b.asleep&&(q.amp<.25||m.awake>m.q.awake||i%4!==m.n%4))continue;m.thaw(i);b.rb.applyImpulse({x:vx*2*(b.mass||b.pmass||0),y:0,z:vz*2*(b.mass||b.pmass||0)},true);b.slow=0;}
     }else this.off=null;
     this.pull();}
   /** inertia of the shaken building, larger towards the top and near resonance */
-  sway(){const m=this.m,S=m.S,q=this.q;if(!q)return;const H=Math.max(4,m.staticTop||m.info.height),amp=.35+q.res*3.2;for(const i of m.sn){const y=S.c[i*3+1]/H,k=S.m[i]*(.4+y*amp)*1.05;S.f[i*6]-=this.ax*k;S.f[i*6+2]-=this.az*k;}}
+  sway(){const m=this.m,S=m.S,q=this.q;if(!q)return;const H=Math.max(4,m.staticTop||m.info.height),amp=.35+q.res*3.2;for(const i of m.sn){const y=Math.min(1.2,S.c[i*3+1]/(m.nbOf(i)?17:H)),k=S.m[i]*(.4+y*amp)*1.05;S.f[i*6]-=this.ax*k;S.f[i*6+2]-=this.az*k;}}
   pull(){const w=this.w,m=this.m;if(!w)return;const i=w.cid=m.resolve(w.cid);if(!m.flag[i]||!m.S.alive[i]){this.w=null;return;}const a=w.a=m.fromChunk(i,w.p);if(!w.to){w.t*=.85;return;}
     w.b=w.to;const d=w.to.map((v,k)=>v-a[k]),l=Math.hypot(...d);if(l<.8){w.t*=.8;return;}const n=d.map(v=>v/l);w.t=Math.min(1,w.t+.009);const F=(8e4+w.pw*w.pw*7e6)*w.t,s=m.S.isl[i];
     if(!s){ // share the pull with the member it is hooked to

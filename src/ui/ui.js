@@ -18,7 +18,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 const TOOLS = [
   { id: 'look', name: 'Look', kind: 'look' }, { id: 'hammer', name: 'Hammer', kind: 'hold' }, { id: 'c4', name: 'C4', kind: 'place' }, { id: 'ball', name: 'Ball', kind: 'grab' }, { id: 'cannon', name: 'Cannon', kind: 'tapRepeat' },
-  { id: 'cut', name: 'Cutter', kind: 'slice' }, { id: 'lance', name: 'Lance', kind: 'grab' }, { id: 'winch', name: 'Winch', kind: 'grab' }, { id: 'drop', name: 'Weight', kind: 'tap' }, { id: 'quake', name: 'Quake', kind: 'look' }, { id: 'wave', name: 'Wave', kind: 'tap' },
+  { id: 'cut', name: 'Cutter', kind: 'slice' }, { id: 'lance', name: 'Lance', kind: 'grab' }, { id: 'winch', name: 'Winch', kind: 'grab' }, { id: 'drop', name: 'Weight', kind: 'tap' }, { id: 'quake', name: 'Quake', kind: 'look' }, { id: 'wave', name: 'Wave', kind: 'grab' },
 ];
 const SPEEDS = [.25, .6, 1], speedName = v => v === .25 ? '¼×' : v === 1 ? '1×' : v + '×';
 const MATERIALS = [[300, 'Foam'], [650, 'Pumice'], [1000, 'Water'], [2400, 'Concrete'], [7870, 'Iron'], [11340, 'Lead'], [19000, 'Tungsten']];
@@ -32,7 +32,7 @@ const num = n => Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ',');
 export function createUI({ world, send, audio, fx, buildings, onBuilding, onReset, current, quality, session, platform }) {
   const hud = $('#hud') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'hud' })), canvas = $('#view');
   const S = { // everything the player can set
-    tool: 'hammer', hammer: .38, c4: .45, stagger: .12, lance: .5, winch: .6, wmass: .5, wh: .4, amp: .45, freq: .45, wave: .45, mass: .5, speed: .42, dens: .72, rad: .45, time: 1, load: false,
+    tool: 'hammer', hammer: .38, c4: .45, stagger: .12, lance: .5, winch: .6, wmass: .5, wh: .4, amp: .45, freq: .45, wave: .45, wpow: .45, mass: .5, speed: .42, dens: .72, rad: .45, time: 1, load: false,
     tips: store.get('tips', false), sound: store.get('sound', true), buzz: store.get('buzz', true), smoke: store.get('smoke', 'classic'), hood: store.get('hood', true) !== false, quality: quality || 'high', building: current || (buildings[0] && buildings[0].id),
   };
   const speed = () => 15 + 145 * Math.pow(S.speed, 1.35), radius = () => .2 + .9 * S.rad, dens = () => density(S.dens);
@@ -79,7 +79,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
       <div class="pane" data-p="lance">${slider('lance', 'Heat')}<p class="say">Hold to burn through. Drag to carve.</p></div>
       <div class="pane" data-p="winch">${slider('winch', 'Pull')}<p class="say wtx"></p><button class="btn" type="button" data-do="unhook" disabled>Unhook</button></div>
       <div class="pane cn" data-p="drop">${slider('wmass', 'Weight')}${slider('wh', 'Drop height')}</div>
-      <div class="pane wv" data-p="wave">${slider('wave', 'Size')}<div class="wr tn"><p class="say">Tap where the wave should hit.</p><div class="wm" hidden><span>Moving <b></b></span><span>Standing <b></b></span><u><i></i><i></i></u></div></div><button class="btn" type="button" data-do="drain" disabled>Drain</button></div>
+      <div class="pane wv" data-p="wave">${slider('wave', 'Size')}${slider('wpow', 'Force')}<div class="wr tn"><p class="say">Tap what it should hit. Hold and drag to swing the bucket around.</p><div class="wm" hidden><span>Moving <b></b></span><span>Standing <b></b></span><u><i></i><i></i></u></div></div><button class="btn" type="button" data-do="drain" disabled>Drain</button></div>
       <div class="pane qk" data-p="quake">${slider('amp', 'Shake')}<div class="fq">${slider('freq', 'Rhythm')}<i class="nat" hidden></i></div><button class="det shake" type="button" data-do="shake" aria-pressed="false"><span>Start</span></button></div>
     </div>
     <div class="plate dock" role="radiogroup" aria-label="Tools">${TOOLS.map((t, i) => `<button class="tool" type="button" role="radio" data-tool="${t.id}" title="${t.name} (${i < 10 ? (i + 1) % 10 : '-'})">${TOOL_ICONS[t.id]}<span>${t.name}</span>${t.id === 'c4' ? '<em class="tn" hidden></em>' : ''}</button>`).join('')}</div>
@@ -98,7 +98,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   const FMT = {
     hammer: v => hammerWord(v), c4: v => v < .25 ? 'Small' : v < .6 ? 'Medium' : v < .87 ? 'Large' : 'Huge', stagger: v => v < .01 ? 'All at once' : (v * .6).toFixed(2) + ' s',
     mass: v => wreckBall ? tonnes(4.18879 * wreckBall.r ** 3 * wreckBall.density) : v < .3 ? 'Light' : v < .7 ? 'Medium' : 'Heavy', speed: () => Math.round(speed()) + ' m/s', dens: () => matName(dens()), rad: () => tonnes(4.18879 * radius() ** 3 * dens()),
-    lance: v => v < .3 ? 'Red hot' : v < .7 ? 'White hot' : 'Blinding', winch: v => v < .3 ? 'Steady' : v < .7 ? 'Strong' : 'Brutal', wmass: v => tonnes(8 * (.7 + v * 1.3) ** 3 * 7800), wh: () => dropH() + ' m', wave: v => cubic(400 + 2200 * v ** 1.3),
+    lance: v => v < .3 ? 'Red hot' : v < .7 ? 'White hot' : 'Blinding', winch: v => v < .3 ? 'Steady' : v < .7 ? 'Strong' : 'Brutal', wmass: v => tonnes(8 * (.7 + v * 1.3) ** 3 * 7800), wh: () => dropH() + ' m', wave: v => cubic(400 + 2200 * v ** 1.3), wpow: v => v < .12 ? 'Gentle' : v < .3 ? 'Real' : v < .55 ? 'Angry' : v < .82 ? 'Furious' : 'Biblical',
     amp: v => v < .25 ? 'Tremor' : v < .55 ? 'Strong' : v < .85 ? 'Severe' : 'Ruinous', freq: () => freq().toFixed(1) + ' Hz',
   };
   let wreckBall = null, massT = 0, notch = {};
@@ -186,22 +186,38 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
         case 'c4': c4.act(c); break;
         case 'winch': hook(c); break;
         case 'lance': burn = [c.x, c.y]; began(); run.cuts++; sendBurn(); audio.ui('lanceOn'); setTimeout(() => { if (!input.dragging) { burn = null; audio.ui('lanceOff'); } }, 220); break;
-        case 'wave': if (S.time === 0) setTime(S.speedV || 1); began(); run.waves++; send({ c: 'wave', o: r.o, d: r.d, size: S.wave }); buzz(14); break;
+        case 'wave': if (S.time === 0) setTime(S.speedV || 1); began(); run.waves++; send({ c: 'wave', o: r.o, d: r.d, size: S.wave, power: S.wpow }); buzz(14); break;
         case 'drop': began(); run.drops++; send({ c: 'drop', o: r.o, d: r.d, mass: S.wmass, height: dropH() }); audio.ui('release'); buzz([10, 30, 10]); break;
         case 'cannon': began(); run.balls++; send({ c: 'cannon', o: r.o, d: r.d, speed: speed(), density: dens(), radius: radius() }); audio.ui('cannon', S.rad); fx.muzzle && fx.muzzle(r.o, r.d); buzz(26); break;
         case 'cut': began(); run.cuts++; send({ c: 'cutTap', o: r.o, d: r.d }); audio.ui('cutOn'); setTimeout(() => cutting || audio.ui('cutOff'), 150); trail = [[c.x - 34, c.y + 9, performance.now()], [c.x + 34, c.y - 9, performance.now()]]; buzz(10); break;
       }
     },
     dragStart(c) {
+      if (inTool('wave')) { aimStart(c); aimAt(c); buzz(12); return; }
       if (inTool('c4')) return c4.dragStart(c);
       if (inTool('lance')) { began(); run.cuts++; burn = [c.x, c.y]; burnT = 0; audio.ui('lanceOn'); return; }
       if (inTool('winch')) { pull = [c.x, c.y]; if (!winch) hook(c); else sendPull(); buzz(10); return; }
       if (inTool('ball')) { began(); wt = [c.x, c.y]; const b = wreckNow && project(wreckNow.ball); grab = b ? [b[0] - c.x, b[1] - c.y] : [0, 0]; sendTarget(); buzz(10); }
       else { began(); cutting = true; run.cuts++; lastCut = [c.sx, c.sy]; trail = []; addTrail(c.sx, c.sy); audio.ui('cutOn'); }
     },
-    drag(c) { if (inTool('c4')) c4.drag(c); else if (inTool('lance')) burn = [c.x, c.y]; else if (inTool('winch')) pull = [c.x, c.y]; else if (inTool('ball')) { wt = [c.x, c.y]; wreckDirty = true; } else { addTrail(c.x, c.y); slice(c.x, c.y); } },
-    dragEnd(c, cancel) { if (inTool('c4')) c4.dragEnd(c, cancel); else if (inTool('lance')) { burn = null; audio.ui('lanceOff'); } else if (inTool('winch')) { pull = null; send({ c: 'winchFree' }); } else if (inTool('ball')) { if (wt) { if (wreckDirty) sendTarget(); send({ c: 'wreckFree' }); } wt = null; wreckDirty = false; } else { if (!cancel) slice(c.x, c.y, true); cutting = false; lastCut = null; audio.ui('cutOff'); } },
+    drag(c) { if (inTool('wave')) aimAt(c); else if (inTool('c4')) c4.drag(c); else if (inTool('lance')) burn = [c.x, c.y]; else if (inTool('winch')) pull = [c.x, c.y]; else if (inTool('ball')) { wt = [c.x, c.y]; wreckDirty = true; } else { addTrail(c.x, c.y); slice(c.x, c.y); } },
+    dragEnd(c, cancel) { if (inTool('wave')) { const a = aim; aimFrom = null; aim = null; world.setAim && world.setAim(null); if (!a || cancel || (water && water.bucket > 1)) return; if (S.time === 0) setTime(S.speedV || 1); began(); run.waves++; send({ c: 'wave', o: [0, 60, 0], d: [0, -1, 0], from: a.from, to: a.to, size: S.wave, power: S.wpow }); buzz(18); return; } if (inTool('c4')) c4.dragEnd(c, cancel); else if (inTool('lance')) { burn = null; audio.ui('lanceOff'); } else if (inTool('winch')) { pull = null; send({ c: 'winchFree' }); } else if (inTool('ball')) { if (wt) { if (wreckDirty) sendTarget(); send({ c: 'wreckFree' }); } wt = null; wreckDirty = false; } else { if (!cancel) slice(c.x, c.y, true); cutting = false; lastCut = null; audio.ui('cutOff'); } },
   });
+
+  // ---- aiming the bucket ---------------------------------------------------------------------------
+  // Press on the building: the bucket stands on your side of it, dragging swings it around. Press on open ground: it stands there and pours to
+  // where the finger goes (or at the building, as long as the finger has hardly moved).
+  let aimFrom = null, aim = null, foot = null, tall = 20;
+  function ground(x, y) { const r = input.ray(x, y); if (r.d[1] > -.02) return null; const t = -r.o[1] / r.d[1]; return [r.o[0] + r.d[0] * t, r.o[2] + r.d[2] * t]; }
+  function onBuilding(x, y) { const r = input.ray(x, y), F = foot || [14, 12], lo = [-F[0] / 2, 0, -F[1] / 2], hi = [F[0] / 2, tall, F[1] / 2]; let a = 0, b = 1e9; for (let k = 0; k < 3; k++) { const u = (lo[k] - r.o[k]) / r.d[k], v = (hi[k] - r.o[k]) / r.d[k]; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); } return a < b; }
+  function aimStart(c) { const r = input.ray(c.sx, c.sy); if (onBuilding(c.sx, c.sy)) aimFrom = { swing: Math.atan2(r.o[0], r.o[2]) }; else { const g = ground(c.sx, c.sy); aimFrom = g ? { at: g } : null; } }
+  function aimAt(c) {
+    if (!aimFrom) return; const V = 400 + 2200 * S.wave ** 1.3, R = Math.cbrt(V / (Math.PI * 1.44)), F = foot || [14, 12], keep = v => v.map(q => Math.max(-34 + R, Math.min(52, q))); let p, to = [0, 0];
+    const clear = (p, u) => { for (let i = 0; i < 90 && Math.abs(p[0]) < F[0] / 2 + R + 3 && Math.abs(p[1]) < F[1] / 2 + R + 3; i++) { p[0] += u[0] * .6; p[1] += u[1] * .6; } return p; };
+    if (aimFrom.at) { p = aimFrom.at.slice(); const l = Math.hypot(p[0], p[1]) || 1; p = keep(clear(p, [p[0] / l || 1, p[1] / l])); const g = ground(c.x, c.y); if (g && Math.hypot(c.x - c.sx, c.y - c.sy) > 26) to = g; }
+    else { const a = aimFrom.swing - (c.x - c.sx) * .012, u = [Math.sin(a), Math.cos(a)]; p = keep(clear([0, 0], u)); }
+    aim = { from: p, to }; if (world.setAim) world.setAim({ p: [p[0], 0, p[1]], yaw: Math.atan2(to[0] - p[0], to[1] - p[1]), tilt: .22 + Math.sin(clock * 5) * .03, r: R, h: 1.6 * R, fill: 1, k: 1 });
+  }
 
   // ---- C4 and close-up ------------------------------------------------------------------------------
   let toastT = 0; const toast = t => { el.toast.textContent = t; el.toast.hidden = false; toastT = Math.max(1.8, t.length * .075); };
@@ -440,6 +456,6 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   Object.keys(FMT).forEach(paintSlider); paintSite(); setTool(S.tool, true); setTips(S.tips, true); if (S.smoke !== 'classic') setSmoke(S.smoke); setTime(S.time, true); audio.setMuted(!S.sound);
   new ResizeObserver(placeNotch).observe(hud); const ro = new ResizeObserver(() => { hud.style.setProperty('--deck', (hud.classList.contains('mini') && !hud.classList.contains('picking') ? 64 : el.deck.offsetHeight) + 'px'); }); ro.observe(el.deck);
   /** facts from the sim once a building is up */
-  function info(i) { pieces = i.chunks || pieces; lastStand = 1; }
+  function info(i) { pieces = i.chunks || pieces; lastStand = 1; foot = i.footprint || foot; tall = i.height || tall; }
   return { update, event, loading, info, state: S };
 }

@@ -10270,12 +10270,16 @@
         this.ph += dt * q2.f * 6.283;
         const n2 = this.nat(), r2 = q2.f / n2;
         q2.res = 1 / Math.sqrt((1 - r2 * r2) ** 2 + (0.24 * r2) ** 2) / 4.2;
-        const s2 = Math.sin(this.ph) * q2.on, A2 = q2.amp * 6.5;
+        const s2 = Math.sin(this.ph) * q2.on, A2 = q2.amp * 6.5 + 20 * q2.amp ** 4;
         this.ax = Math.cos(q2.dir) * A2 * s2;
         this.az = Math.sin(q2.dir) * A2 * s2;
-        const k2 = Math.min(0.16, A2 / (q2.f * 6.283) ** 2);
+        const k2 = Math.min(0.16 + 0.16 * q2.amp ** 3, A2 / (q2.f * 6.283) ** 2);
         this.off = [-Math.cos(q2.dir) * k2 * s2, -Math.sin(q2.dir) * k2 * s2];
-        const vx = this.ax * dt * 0.8, vz = this.az * dt * 0.8;
+        const g2 = Math.min(1, 13 / A2), vx = this.ax * dt * 0.8 * g2, vz = this.az * dt * 0.8 * g2;
+        if (q2.amp > 0.55 && m2.n % 14 === 0) {
+          const h2 = m2.hood?.find((h3) => !h3.sized && m2.rnd() < q2.amp - 0.45);
+          if (h2) m2.rouse(h2.first);
+        }
         if (m2.n % 2 === 0) for (let i2 = 1; i2 < m2.slotHi; i2++) {
           const b2 = m2.slots[i2];
           if (!b2?.rb || b2.kind === "ball") continue;
@@ -10293,7 +10297,7 @@
       if (!q2) return;
       const H3 = Math.max(4, m2.staticTop || m2.info.height), amp = 0.35 + q2.res * 3.2;
       for (const i2 of m2.sn) {
-        const y2 = S2.c[i2 * 3 + 1] / H3, k2 = S2.m[i2] * (0.4 + y2 * amp) * 1.05;
+        const y2 = Math.min(1.2, S2.c[i2 * 3 + 1] / (m2.nbOf(i2) ? 17 : H3)), k2 = S2.m[i2] * (0.4 + y2 * amp) * 1.05;
         S2.f[i2 * 6] -= this.ax * k2;
         S2.f[i2 * 6 + 2] -= this.az * k2;
       }
@@ -10410,7 +10414,7 @@
   var G2 = 9.81;
   var N2 = 128;
   var HALF = 64;
-  var WALL = -36;
+  var WALL = -50;
   var CS = 1.5;
   var CX = 90;
   var CY = 44;
@@ -10470,6 +10474,7 @@
         const x2 = i2 + 0.5 - HALF, z2 = j2 + 0.5 - HALF;
         this.bed[j2 * N2 + i2] = x2 < WALL || z2 < WALL ? 99 : x2 > a2 && x2 < b2 && z2 > c2 && z2 < d2 ? BASE : 0;
       }
+      this.walls();
       this.on = true;
       this.total = 0;
       this.drained = 0;
@@ -10482,6 +10487,24 @@
       this.load = /* @__PURE__ */ new Map();
       this.pushed = 0;
     }
+    /** houses that still stand keep the flood out; torn open ones let it in */
+    walls() {
+      const m2 = this.m;
+      for (const h2 of m2.hood || []) {
+        const k2 = h2.k, B2 = m2.B.hood.cuts[k2], shut = !h2.sized || h2.left > 0.45;
+        if (h2.id === "canopy" || h2.shut === shut && h2.wb === this) continue;
+        h2.shut = shut;
+        h2.wb = this;
+        const x0 = B2.x[0] - 0.3, x1 = B2.x[B2.x.length - 1] + 0.3, z0 = B2.z[0] - 0.3, z1 = B2.z[B2.z.length - 1] + 0.3;
+        for (let j2 = Math.max(0, Math.floor(z0 + HALF)); j2 < Math.min(N2, z1 + HALF); j2++) for (let i2 = Math.max(0, Math.floor(x0 + HALF)); i2 < Math.min(N2, x1 + HALF); i2++) {
+          const c2 = j2 * N2 + i2;
+          if (i2 + 0.5 - HALF < WALL || j2 + 0.5 - HALF < WALL) continue;
+          this.bed[c2] = shut ? 99 : 0.13;
+        }
+      }
+    }
+    /** size 0..1, power 0..1 (1 is far beyond anything real). A tap on something pours at it; a tap on open ground puts the bucket there, facing the
+     *  building. With from/to the player has placed and aimed it by hand. */
     cmd(c2) {
       const m2 = this.m;
       if (c2.c === "waterClear") {
@@ -10499,27 +10522,46 @@
       if (!this.on) this.start();
       this.draining = 0;
       const d2 = norm3(c2.d), h2 = m2.cast(c2.o, d2), t2 = h2 ? h2.p : [0, 0, 0], [a2, b2, e2, f3] = this.foot;
+      const mid = [(a2 + b2) / 2, 0, (e2 + f3) / 2], open = !h2 || h2.node <= 0 && !h2.prop || h2.p[1] < 0.6;
       let dir = [t2[0] - c2.o[0], 0, t2[2] - c2.o[2]];
       dir = Math.hypot(...dir) < 1 ? [-0.7, 0, -0.7] : norm3(dir);
       const V2 = 400 + 2200 * Math.pow(Math.max(0, Math.min(1, c2.size ?? 0.5)), 1.3), R2 = Math.cbrt(V2 / (Math.PI * 1.6 * 0.9)), H3 = 1.6 * R2;
-      let D3 = 8;
+      const pow2 = Math.max(0, Math.min(1, c2.power ?? 0.45));
+      let D3 = 6;
       const at2 = () => [t2[0] - dir[0] * D3, 0, t2[2] - dir[2] * D3];
       for (; D3 < 60; D3 += 0.5) {
         const p3 = at2();
-        if (p3[0] < a2 - R2 - 6 || p3[0] > b2 + R2 + 6 || p3[2] < e2 - R2 - 6 || p3[2] > f3 + R2 + 6) break;
+        if (p3[0] < a2 - R2 - 4 || p3[0] > b2 + R2 + 4 || p3[2] < e2 - R2 - 4 || p3[2] > f3 + R2 + 4) break;
       }
-      D3 = Math.max(D3, 20);
-      const p2 = at2();
-      p2[0] = Math.max(WALL + R2 + 1, Math.min(50, p2[0]));
-      p2[2] = Math.max(WALL + R2 + 1, Math.min(50, p2[2]));
-      dir = norm3([t2[0] - p2[0], 0, t2[2] - p2[2]]);
+      let p2 = at2(), aim = t2;
+      if (c2.from) {
+        p2 = [c2.from[0], 0, c2.from[1]];
+        aim = [c2.to[0], 0, c2.to[1]];
+      } else if (open) {
+        p2 = [t2[0], 0, t2[2]];
+        aim = mid;
+      }
+      {
+        let q2 = norm3([p2[0] - mid[0] || 0.01, 0, p2[2] - mid[2] || 0.01]);
+        for (let i2 = 0; i2 < 80 && p2[0] > a2 - R2 - 1.5 && p2[0] < b2 + R2 + 1.5 && p2[2] > e2 - R2 - 1.5 && p2[2] < f3 + R2 + 1.5; i2++) {
+          p2[0] += q2[0] * 0.6;
+          p2[2] += q2[2] * 0.6;
+        }
+      }
+      p2[0] = Math.max(-34 + R2, Math.min(52, p2[0]));
+      p2[2] = Math.max(-34 + R2, Math.min(52, p2[2]));
+      {
+        const v2 = [aim[0] - p2[0], 0, aim[2] - p2[2]];
+        dir = Math.hypot(...v2) < 0.5 ? norm3([mid[0] - p2[0] || 0.01, 0, mid[2] - p2[2]]) : norm3(v2);
+      }
       const vp = Math.max(0.1, V2 / this.M);
       if (!this.vp || this.n < 50) {
         this.setSize(vp);
       }
-      this.punch = 0.6 + 1.6 * Math.pow(c2.size ?? 0.5, 1.5);
+      this.pow = pow2;
+      this.punch = (0.7 + 1.5 * Math.pow(c2.size ?? 0.5, 1.3)) * (0.5 + 15 * Math.pow(pow2, 1.9));
       this.total += V2;
-      this.bk = { p: p2, dir, yaw: Math.atan2(dir[0], dir[2]), R: R2, H: H3, V: V2, left: V2, t: 0, tilt: 0, carry: 0 };
+      this.bk = { p: p2, dir, yaw: Math.atan2(dir[0], dir[2]), R: R2, H: H3, V: V2, left: V2, t: c2.from ? 0.44 : 0, tilt: 0, carry: 0 };
     }
     setSize(vp) {
       for (let i2 = this.n - 1; i2 >= 0; i2--) this.merge(i2);
@@ -10627,7 +10669,7 @@
         b2.carry += Q3;
         const cs = Math.cos(b2.tilt), sn = Math.sin(b2.tilt), [dx, , dz] = b2.dir, lip = [b2.p[0] + dx * (b2.R + b2.H * sn), b2.H * cs, b2.p[2] + dz * (b2.R + b2.H * sn)], n2 = Math.floor(b2.carry / this.vp);
         b2.carry -= n2 * this.vp;
-        const sp = 7 + 7 * u3, w2 = b2.R * 1.75, th = Math.max(this.s, Math.min(b2.R * 1.5, n2 * this.vp / (w2 * sp * DT))), vx = dx * sp, vz = dz * sp, vy = -2.2 * u3;
+        const sp = (8 + 7 * u3) * (0.8 + 0.75 * this.pow), w2 = b2.R * 1.75, th = Math.max(this.s, Math.min(b2.R * 1.5, n2 * this.vp / (w2 * sp * DT))), vx = dx * sp, vz = dz * sp, vy = -2.2 * u3;
         for (let i2 = 0; i2 < n2; i2++) {
           const a2 = ((i2 + m2.rnd()) / n2 - 0.5) * w2, e2 = m2.rnd() * th, s2 = m2.rnd() * sp * DT;
           if (!this.addP(lip[0] - dz * a2 + dx * s2 - dx * e2 * cs * 0.3, Math.max(this.r, lip[1] + e2 * Math.max(0.35, sn) + this.r), lip[2] + dx * a2 + dz * s2 - dz * e2 * cs * 0.3, vx + m2.rand(-0.6, 0.6), vy + m2.rand(-0.5, 0.5), vz + m2.rand(-0.6, 0.6))) {
@@ -10988,8 +11030,8 @@
           const k2 = i2 * 3;
           v2[k2 + 1] -= G2 * DT;
           const s2 = Math.hypot(v2[k2], v2[k2 + 1], v2[k2 + 2]);
-          if (s2 > 28) {
-            const f3 = 28 / s2;
+          if (s2 > 34) {
+            const f3 = 34 / s2;
             v2[k2] *= f3;
             v2[k2 + 1] *= f3;
             v2[k2 + 2] *= f3;
@@ -11013,7 +11055,10 @@
         act = this.act = this.finish();
         this.push();
       }
-      if (this.k % 12 === 1) this.porosity();
+      if (this.k % 12 === 1) {
+        this.porosity();
+        this.walls();
+      }
       if (this.k & 1) this.flood(DT * 2);
       this.float();
       this.rate += (Math.min(1, act) - this.rate) * 0.08;
@@ -11104,10 +11149,10 @@
         if (id > 0 && !s2) {
           if (J2 < 30) continue;
           if (m2.asleepHood(id)) {
-            if (J2 < 6e3) continue;
+            if (J2 * this.punch < 6e3) continue;
             m2.rouse(id);
           }
-          const cap = S2.vol[id] * 2e5 + 3e4, f3 = Math.min(1, cap / J2) / 0.14 * (this.punch || 1);
+          const cap = (S2.vol[id] * 2e5 + 3e4) * (1 + 3 * this.pow), f3 = Math.min(1, cap / J2) / 0.14 * (this.punch || 1);
           m2.ext[id * 3] += l2[4] * f3;
           m2.ext[id * 3 + 1] += l2[5] * f3 * 0.6;
           m2.ext[id * 3 + 2] += l2[6] * f3;
@@ -11124,7 +11169,7 @@
           z2 = z2 * 0.3 + (l2[2] / l2[3] - b2.v[2]) * M3 * k2;
           y2 = y2 * 0.2 + (l2[1] / l2[3] - b2.v[1]) * M3 * k2 * 0.4 + Math.min(1, l2[3] * this.vp / Math.max(0.2, V2)) * Math.min(V2 * 1e3 * G2 * DT * 0.6, M3 * G2 * DT * 1.25);
         }
-        const T5 = Math.hypot(x2, y2, z2), mx = M3 * (id < 0 ? 3 : 0.12 * Math.max(1, l2[7] - Math.hypot(...b2.v)));
+        const T5 = Math.hypot(x2, y2, z2), mx = M3 * (id < 0 ? 3 + 3 * this.pow : (0.12 + 0.55 * this.pow * this.pow) * Math.max(1, l2[7] - Math.hypot(...b2.v)));
         if (T5 > mx) {
           const f3 = mx / T5;
           x2 *= f3;
@@ -13403,7 +13448,7 @@
 
   // src/sim/tape.js
   var TAPE_VERSION = 1;
-  var SIM_BUILD = 6;
+  var SIM_BUILD = 7;
   var SKIP = /* @__PURE__ */ new Set(["c4preview", "pick", "tips", "time", "view", "note"]);
   var r4 = (v2) => typeof v2 === "number" ? Math.round(v2 * 1e4) / 1e4 : Array.isArray(v2) ? v2.map(r4) : v2 && typeof v2 === "object" ? Object.fromEntries(Object.entries(v2).map(([k2, x2]) => [k2, r4(x2)])) : v2;
   var Recorder = class {

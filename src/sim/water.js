@@ -2,7 +2,7 @@
 //   moving water  : position based fluid (incompressible particles) that collides with every chunk, pane and car and pushes back
 //   standing water: a shallow water sheet on a 1 m grid; rubble takes up room in it, so the level rises around and inside the pile
 import {BASE} from './buildings.js';
-const DT=1/60,G=9.81,N=128,HALF=64,WALL=-36,CS=1.5,CX=90,CY=44,CAP={low:2400,med:4200,high:6500};
+const DT=1/60,G=9.81,N=128,HALF=64,WALL=-50,CS=1.5,CX=90,CY=44,CAP={low:2400,med:4200,high:6500};
 const norm=v=>{const l=Math.hypot(...v)||1;return v.map(x=>x/l);};
 export class Water{
   constructor(m){this.m=m;this.on=false;this.bk=null;}
@@ -15,17 +15,25 @@ export class Water{
     this.d=new Float32Array(N*N);this.fx=new Float32Array(N*N);this.fz=new Float32Array(N*N);this.bed=new Float32Array(N*N);this.por=new Float32Array(N*N).fill(1);this.sf=new Float32Array(N*N);this.spd=new Float32Array(N*N);this.eta=new Float32Array(N*N);
     const pl=this.m.poly[0];let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const f of pl.f)for(let i=0;i<f.v.length;i+=3){a=Math.min(a,f.v[i]);b=Math.max(b,f.v[i]);c=Math.min(c,f.v[i+2]);d=Math.max(d,f.v[i+2]);}
     this.foot=[a,b,c,d];for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=i+.5-HALF,z=j+.5-HALF;this.bed[j*N+i]=x<WALL||z<WALL?99:x>a&&x<b&&z>c&&z<d?BASE:0;}
-    this.on=true;this.total=0;this.drained=0;this.rate=0;this.k=0;this.rad=new Float32Array(this.m.poly.length+20000);this.radOf=[];this.sheetId=0;this.sheetSent=-1;this.load=new Map();this.pushed=0;}
+    this.walls();this.on=true;this.total=0;this.drained=0;this.rate=0;this.k=0;this.rad=new Float32Array(this.m.poly.length+20000);this.radOf=[];this.sheetId=0;this.sheetSent=-1;this.load=new Map();this.pushed=0;}
+  /** houses that still stand keep the flood out; torn open ones let it in */
+  walls(){const m=this.m;for(const h of m.hood||[]){const k=h.k,B=m.B.hood.cuts[k],shut=!h.sized||h.left>.45;if(h.id==='canopy'||h.shut===shut&&h.wb===this)continue;h.shut=shut;h.wb=this;const x0=B.x[0]-.3,x1=B.x[B.x.length-1]+.3,z0=B.z[0]-.3,z1=B.z[B.z.length-1]+.3;
+      for(let j=Math.max(0,Math.floor(z0+HALF));j<Math.min(N,z1+HALF);j++)for(let i=Math.max(0,Math.floor(x0+HALF));i<Math.min(N,x1+HALF);i++){const c=j*N+i;if(i+.5-HALF<WALL||j+.5-HALF<WALL)continue;this.bed[c]=shut?99:.13;}}}
+  /** size 0..1, power 0..1 (1 is far beyond anything real). A tap on something pours at it; a tap on open ground puts the bucket there, facing the
+   *  building. With from/to the player has placed and aimed it by hand. */
   cmd(c){const m=this.m;
     if(c.c==='waterClear'){this.draining=1;if(this.bk){this.drained+=this.bk.left;this.bk.left=0;}return;}
     if(this.bk){m.emit({e:'miss'});return;}
     if(!this.on)this.start();this.draining=0;
-    const d=norm(c.d),h=m.cast(c.o,d),t=h?h.p:[0,0,0],[a,b,e,f]=this.foot;let dir=[t[0]-c.o[0],0,t[2]-c.o[2]];dir=Math.hypot(...dir)<1?[-.7,0,-.7]:norm(dir);
-    const V=400+2200*Math.pow(Math.max(0,Math.min(1,c.size??.5)),1.3),R=Math.cbrt(V/(Math.PI*1.6*.9)),H=1.6*R;let D=8;const at=()=>[t[0]-dir[0]*D,0,t[2]-dir[2]*D];
-    for(;D<60;D+=.5){const p=at();if(p[0]<a-R-6||p[0]>b+R+6||p[2]<e-R-6||p[2]>f+R+6)break;}D=Math.max(D,20);
-    const p=at();p[0]=Math.max(WALL+R+1,Math.min(50,p[0]));p[2]=Math.max(WALL+R+1,Math.min(50,p[2]));dir=norm([t[0]-p[0],0,t[2]-p[2]]);
+    const d=norm(c.d),h=m.cast(c.o,d),t=h?h.p:[0,0,0],[a,b,e,f]=this.foot;const mid=[(a+b)/2,0,(e+f)/2],open=!h||h.node<=0&&!h.prop||h.p[1]<.6;let dir=[t[0]-c.o[0],0,t[2]-c.o[2]];dir=Math.hypot(...dir)<1?[-.7,0,-.7]:norm(dir);
+    const V=400+2200*Math.pow(Math.max(0,Math.min(1,c.size??.5)),1.3),R=Math.cbrt(V/(Math.PI*1.6*.9)),H=1.6*R;const pow=Math.max(0,Math.min(1,c.power??.45));let D=6;const at=()=>[t[0]-dir[0]*D,0,t[2]-dir[2]*D];
+    for(;D<60;D+=.5){const p=at();if(p[0]<a-R-4||p[0]>b+R+4||p[2]<e-R-4||p[2]>f+R+4)break;}
+    let p=at(),aim=t;if(c.from){p=[c.from[0],0,c.from[1]];aim=[c.to[0],0,c.to[1]];}else if(open){p=[t[0],0,t[2]];aim=mid;}
+    // never inside the building: slide out along the line from its middle
+    {let q=norm([p[0]-mid[0]||.01,0,p[2]-mid[2]||.01]);for(let i=0;i<80&&p[0]>a-R-1.5&&p[0]<b+R+1.5&&p[2]>e-R-1.5&&p[2]<f+R+1.5;i++){p[0]+=q[0]*.6;p[2]+=q[2]*.6;}}
+    p[0]=Math.max(-34+R,Math.min(52,p[0]));p[2]=Math.max(-34+R,Math.min(52,p[2]));{const v=[aim[0]-p[0],0,aim[2]-p[2]];dir=Math.hypot(...v)<.5?norm([mid[0]-p[0]||.01,0,mid[2]-p[2]]):norm(v);}
     const vp=Math.max(.1,V/this.M);if(!this.vp||this.n<50){this.setSize(vp);}
-    this.punch=.6+1.6*Math.pow(c.size??.5,1.5);this.total+=V;this.bk={p,dir,yaw:Math.atan2(dir[0],dir[2]),R,H,V,left:V,t:0,tilt:0,carry:0};}
+    this.pow=pow;this.punch=(.7+1.5*Math.pow(c.size??.5,1.3))*(.5+15*Math.pow(pow,1.9));this.total+=V;this.bk={p,dir,yaw:Math.atan2(dir[0],dir[2]),R,H,V,left:V,t:c.from?.44:0,tilt:0,carry:0};}
   setSize(vp){ // particles still around keep their count; volume is carried per particle size, so pool the stragglers first
     for(let i=this.n-1;i>=0;i--)this.merge(i);const s=Math.cbrt(vp),h=this.h=1.95*s;this.vp=vp;this.s=s;this.r=s*.5;this.mp=1000*vp;
     this.P6=315/(64*Math.PI*h**9);this.SP=-45/(Math.PI*h**6);let r0=0,g2=0;for(let x=-2;x<=2;x++)for(let y=-2;y<=2;y++)for(let z=-2;z<=2;z++){const q=(x*x+y*y+z*z)*s*s;if(q<h*h){r0+=this.P6*(h*h-q)**3;const l=Math.sqrt(q);if(l>0)g2+=(this.SP*(h-l)**2)**2;}}
@@ -45,7 +53,7 @@ export class Water{
     b.k=Math.min(1,t/.3);const u=Math.max(0,Math.min(1,(t-T0)/T1));b.tilt=1.78*u*u*(3-2*u);
     const want=b.V*Math.pow(1-Math.max(0,Math.min(1,(b.tilt-.42)/1.2)),1.15);
     if(b.left>want+1e-6&&b.left>0){let Q=Math.min(b.left,b.left-want);b.left-=Q;b.carry+=Q;const cs=Math.cos(b.tilt),sn=Math.sin(b.tilt),[dx,,dz]=b.dir,lip=[b.p[0]+dx*(b.R+b.H*sn),b.H*cs,b.p[2]+dz*(b.R+b.H*sn)],n=Math.floor(b.carry/this.vp);b.carry-=n*this.vp;
-      const sp=7+7*u,w=b.R*1.75,th=Math.max(this.s,Math.min(b.R*1.5,n*this.vp/(w*sp*DT))),vx=dx*sp,vz=dz*sp,vy=-2.2*u;
+      const sp=(8+7*u)*(.8+.75*this.pow),w=b.R*1.75,th=Math.max(this.s,Math.min(b.R*1.5,n*this.vp/(w*sp*DT))),vx=dx*sp,vz=dz*sp,vy=-2.2*u;
       for(let i=0;i<n;i++){const a=((i+m.rnd())/n-.5)*w,e=m.rnd()*th,s=m.rnd()*sp*DT;if(!this.addP(lip[0]-dz*a+dx*s-dx*e*cs*.3,Math.max(this.r,lip[1]+e*Math.max(.35,sn)+this.r),lip[2]+dx*a+dz*s-dz*e*cs*.3,vx+m.rand(-.6,.6),vy+m.rand(-.5,.5),vz+m.rand(-.6,.6))){b.left+=this.vp;}}}
     if(b.left<this.vp&&u>=1){this.drained+=b.left+b.carry;b.left=b.carry=0;if(!b.out)b.out=t+1.6;}
     if(b.out&&t>b.out-.35)b.k=Math.max(0,(b.out-t)/.35);if(b.out&&t>b.out){m.emit({e:'bucketOut',p:b.p});this.bk=null;}}
@@ -102,9 +110,9 @@ export class Water{
     let act=0;
     const lazy=this.n&&!this.bk&&this.rate<.02&&m.moving<4&&this.k%4; // ponds on the floors barely move: tick them now and then
     if(lazy)act=this.act||0;else if(this.n){
-      for(let i=0;i<this.n;i++){const k=i*3;v[k+1]-=G*DT;const s=Math.hypot(v[k],v[k+1],v[k+2]);if(s>28){const f=28/s;v[k]*=f;v[k+1]*=f;v[k+2]*=f;}q[k]=p[k];q[k+1]=p[k+1];q[k+2]=p[k+2];p[k]+=v[k]*DT;p[k+1]+=v[k+1]*DT;p[k+2]+=v[k+2]*DT;}
+      for(let i=0;i<this.n;i++){const k=i*3;v[k+1]-=G*DT;const s=Math.hypot(v[k],v[k+1],v[k+2]);if(s>34){const f=34/s;v[k]*=f;v[k+1]*=f;v[k+2]*=f;}q[k]=p[k];q[k+1]=p[k+1];q[k+2]=p[k+2];p[k]+=v[k]*DT;p[k+1]+=v[k+1]*DT;p[k+2]+=v[k+2]*DT;}
       if(m.chunkDirty||this.k%30===0)this.bb=null;this.load.clear();if(this.k&1||!this.ne)this.obstacles();this.collide();this.clamp();this.neighbours();this.solve();this.solve();if(this.n<5200)this.solve();act=this.act=this.finish();this.push();}
-    if(this.k%12===1)this.porosity();if(this.k&1)this.flood(DT*2);this.float();
+    if(this.k%12===1){this.porosity();this.walls();}if(this.k&1)this.flood(DT*2);this.float();
     this.rate+=(Math.min(1,act)-this.rate)*.08;this.ms=(this.ms||0)*.95+(performance.now()-now0)*.05;
     let pool=0;for(let c=0;c<N*N;c++)pool+=this.d[c];this.pooled=pool;if(this.draining&&!this.n&&pool<.5&&!this.bk){this.drained+=pool;this.d.fill(0);this.on=false;this.gone=true;this.vp=0;}}
   finish(){const m=this.m,p=this.p,v=this.v,q=this.q,L=this.load,mp=this.mp,pl=this.pl,x2=[];let e=0,sp=0;
@@ -121,10 +129,10 @@ export class Water{
     for(const s of x2)m.emit({e:'splash',p:[s[0],s[1],s[2]],v:[s[3],s[4],s[5]],s:s[6]});return sp*this.vp/9000;}
   /** hand the momentum the water lost to whatever stopped it */
   push(){const m=this.m,S=m.S;let hot=false;for(const[id,l]of this.load){const s=id>0?S.isl[id]:-id,J=Math.hypot(l[4],l[5],l[6]);
-      if(id>0&&!s){if(J<30)continue;if(m.asleepHood(id)){if(J<6000)continue;m.rouse(id);}const cap=S.vol[id]*2e5+3e4,f=Math.min(1,cap/J)/.14*(this.punch||1);m.ext[id*3]+=l[4]*f;m.ext[id*3+1]+=l[5]*f*.6;m.ext[id*3+2]+=l[6]*f;hot=true;continue;}
+      if(id>0&&!s){if(J<30)continue;if(m.asleepHood(id)){if(J*this.punch<6000)continue;m.rouse(id);}const cap=(S.vol[id]*2e5+3e4)*(1+3*this.pow),f=Math.min(1,cap/J)/.14*(this.punch||1);m.ext[id*3]+=l[4]*f;m.ext[id*3+1]+=l[5]*f*.6;m.ext[id*3+2]+=l[6]*f;hot=true;continue;}
       const b=m.slots[s];if(!b?.rb)continue;const M=b.pmass||b.mass||1;let x=l[4],y=l[5],z=l[6];
       if(id<0){const k=Math.min(.35,.05*l[3]),V=b.prop.s[0]*b.prop.s[1]*b.prop.s[2];x=x*.3+(l[0]/l[3]-b.v[0])*M*k;z=z*.3+(l[2]/l[3]-b.v[2])*M*k;y=y*.2+(l[1]/l[3]-b.v[1])*M*k*.4+Math.min(1,l[3]*this.vp/Math.max(.2,V))*Math.min(V*1000*G*DT*.6,M*G*DT*1.25);}
-      const T=Math.hypot(x,y,z),mx=M*(id<0?3:.12*Math.max(1,l[7]-Math.hypot(...b.v)));if(T>mx){const f=mx/T;x*=f;y*=f;z*=f;}if(b.asleep&&Math.hypot(x,y,z)/M<.12)continue;m.thaw(s);
+      const T=Math.hypot(x,y,z),mx=M*(id<0?3+3*this.pow:(.12+.55*this.pow*this.pow)*Math.max(1,l[7]-Math.hypot(...b.v)));if(T>mx){const f=mx/T;x*=f;y*=f;z*=f;}if(b.asleep&&Math.hypot(x,y,z)/M<.12)continue;m.thaw(s);
       const c=id>0?m.nodePos(id,[0,0,0]):b.wc;b.rb.applyImpulseAtPoint({x,y,z},{x:c[0],y:c[1],z:c[2]},true);b.slow=0;b.kick=m.n;}
     if(hot){m.extHot=1;m.solverQuiet=0;}}
   // ------------------------------------------------------------------ standing water

@@ -30,7 +30,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   const hud = $('#hud') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'hud' })), canvas = $('#view');
   const S = { // everything the player can set
     tool: 'hammer', hammer: .38, c4: .45, stagger: .12, lance: .5, winch: .6, wmass: .5, wh: .4, amp: .45, freq: .45, wave: .45, mass: .5, speed: .42, dens: .72, rad: .45, time: .6, load: false,
-    tips: store.get('tips', false), sound: store.get('sound', true), buzz: store.get('buzz', true), quality: quality || 'high', building: current || (buildings[0] && buildings[0].id),
+    tips: store.get('tips', false), sound: store.get('sound', true), buzz: store.get('buzz', true), smoke: store.get('smoke', 'classic'), quality: quality || 'high', building: current || (buildings[0] && buildings[0].id),
   };
   const speed = () => 15 + 145 * Math.pow(S.speed, 1.35), radius = () => .2 + .9 * S.rad, dens = () => density(S.dens);
   const cubic = v => Math.round(v / (v < 100 ? 1 : 10)) * (v < 100 ? 1 : 10) >= 1 ? (Math.round(v / (v < 100 ? 1 : 10)) * (v < 100 ? 1 : 10)).toLocaleString('en-US') + ' m³' : '0 m³';
@@ -199,7 +199,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   });
 
   // ---- C4 and close-up ------------------------------------------------------------------------------
-  let toastT = 0; const toast = t => { el.toast.textContent = t; el.toast.hidden = false; toastT = 1.8; };
+  let toastT = 0; const toast = t => { el.toast.textContent = t; el.toast.hidden = false; toastT = Math.max(1.8, t.length * .075); };
   const c4 = createC4({ S, send, hud, click, buzz, store, toast, began, setTime: v => setTime(v), slider, paintSlider, world, onBoom: n => run.charges += n });
   let autoMini = false;
   const near = createNear({ hud, world, send, click, building: () => buildings.find(b => b.id === S.building), onEnter() { if (!hud.classList.contains('mini')) { autoMini = true; setMini(true); } }, onLeave() { if (autoMini) setMini(false); autoMini = false; } });
@@ -248,6 +248,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     } else {
       h.textContent = 'Settings'; const row = (l, k, d) => `<div class="row"><span><b>${l}</b><small>${d}</small></span><button class="sw" type="button" role="switch" data-set="${k}" aria-checked="${S[k]}" aria-label="${l}"><i></i></button></div>`;
       b.innerHTML = `<div class="row q"><span><b>Quality</b><small>Lower it if the game stutters.</small></span><div class="seg" role="radiogroup" aria-label="Quality">${[['low', 'Low'], ['med', 'Medium'], ['high', 'High']].map(([v, t]) => `<button type="button" role="radio" data-q="${v}" class="${S.quality === v ? 'on' : ''}" aria-checked="${S.quality === v}">${t}</button>`).join('')}</div></div>
+        <div class="row q"><span><b>Smoke</b><small class="sm-t">${smokeText()}</small></span><div class="seg" role="radiogroup" aria-label="Smoke">${[['classic', 'Classic'], ['volumetric', 'Volumetric']].map(([v, t]) => `<button type="button" role="radio" data-smoke="${v}" class="${S.smoke === v ? 'on' : ''}" aria-checked="${S.smoke === v}">${t}</button>`).join('')}</div></div>
         ${row('Sound', 'sound', 'Impacts, creaks and the city.')}${row('Tips', 'tips', 'Mark the columns worth hitting.')}${navigator.vibrate ? row('Vibration', 'buzz', 'A tap in the hand with every hit.') : ''}
         <div class="row ends2"><button class="btn" type="button" data-do="home">Reset view</button><button class="btn" type="button" data-do="clearBalls">Clear cannonballs</button><button class="btn" type="button" data-do="hintShow">Show controls</button></div>`;
     }
@@ -275,8 +276,14 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     const b = e.target.closest('button,[data-do]'); if (!b || b.disabled) return; const d = b.dataset;
     if (d.do) DO[d.do](); else if (c4.click(d, b)) return; else if (d.tool) setTool(d.tool); else if (d.site) { click('open'); goSite(d.site); }
     else if (d.q) { S.quality = d.q; applyQuality(); click('toggle'); for (const x of hud.querySelectorAll('[data-q]')) { x.classList.toggle('on', x.dataset.q === d.q); x.setAttribute('aria-checked', x.dataset.q === d.q); } }
+    else if (d.smoke) { setSmoke(d.smoke); click('toggle'); }
     else if (d.set) { const v = !S[d.set]; if (d.set === 'tips') setTips(v); else { S[d.set] = v; store.set(d.set, v); if (d.set === 'sound') audio.setMuted(!v); click('toggle'); if (d.set === 'buzz') buzz(20); } b.setAttribute('aria-checked', v); }
   });
+  const smokeText = () => S.smoke === 'classic' ? 'Light on the phone.' : 'Real depth and shadows. Heavier.';
+  function setSmoke(v) { // the renderer may hand it back if this device cannot hold it
+    S.smoke = v; store.set('smoke', v); if (fx.setSmoke) fx.setSmoke(v, () => { setSmoke('classic'); toast('Volumetric smoke is too heavy here. Back to Classic.'); });
+    for (const x of hud.querySelectorAll('[data-smoke]')) { x.classList.toggle('on', x.dataset.smoke === v); x.setAttribute('aria-checked', x.dataset.smoke === v); } const t = $('.sm-t', hud); if (t) t.textContent = smokeText();
+  }
   function applyQuality() { world.setQuality(S.quality); fx.setQuality(S.quality); send({ c: 'quality', quality: S.quality }); }
   addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'Escape') return closeSheet(); if (title.active || !el.sheet.hidden) return;
@@ -346,7 +353,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   });
 
   canvas.addEventListener('pointerdown', () => { c4.shut(); if (hud.classList.contains('picking')) DO.picker(); });
-  Object.keys(FMT).forEach(paintSlider); paintSite(); setTool(S.tool, true); setTips(S.tips, true); setTime(S.time, true); audio.setMuted(!S.sound);
+  Object.keys(FMT).forEach(paintSlider); paintSite(); setTool(S.tool, true); setTips(S.tips, true); if (S.smoke !== 'classic') setSmoke(S.smoke); setTime(S.time, true); audio.setMuted(!S.sound);
   new ResizeObserver(placeNotch).observe(hud); const ro = new ResizeObserver(() => { hud.style.setProperty('--deck', (hud.classList.contains('mini') && !hud.classList.contains('picking') ? 64 : el.deck.offsetHeight) + 'px'); }); ro.observe(el.deck);
   /** facts from the sim once a building is up */
   function info(i) { pieces = i.chunks || pieces; lastStand = 1; }

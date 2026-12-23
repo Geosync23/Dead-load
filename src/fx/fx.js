@@ -8,13 +8,14 @@ import { Smoke } from './smoke.js';
 import { Glow, SPARK, FLASH, RING, GROUND, DROP } from './glow.js';
 import { Crumbs } from './crumbs.js';
 import { Glass } from './glass.js';
+import { createVolume } from './volume.js';
 
 const TIER = {
   low:  { smoke: 260, fill: 2.4, crumbs: 1500, glass: 1200, glow: 260, cells: 7,  panes: 8,  rate: 36, k: .55 },
   med:  { smoke: 520, fill: 5,   crumbs: 3600, glass: 3200, glow: 420, cells: 12, panes: 14, rate: 58, k: .8 },
   high: { smoke: 900, fill: 8.5, crumbs: 6500, glass: 6500, glow: 700, cells: 20, panes: 24, rate: 80, k: 1 },
 };
-const DUST = [[.76, .72, .66], [.69, .65, .60], [.80, .76, .71]], SOOT = [.13, .12, .115], CHAR = [.30, .28, .26], STEAM = [.9, .88, .85];
+const DUST = [[.76, .72, .66], [.69, .65, .60], [.80, .76, .71]], SOOT = [.13, .12, .115], CHAR = [.30, .28, .26], STEAM = [.9, .88, .85], MIST = [.88, .93, .95]; // spray and steam are always cards
 const R = Math.random, rr = (a, b) => a + R() * (b - a), S = () => R() * 2 - 1;
 
 export function createFX(world) {
@@ -22,7 +23,7 @@ export function createFX(world) {
   const sun = { dir: new THREE.Vector3(.6, .45, .5).normalize(), col: new THREE.Color(1.5, 1.2, .9), sky: new THREE.Color(.50, .53, .58) };
   const smoke = new Smoke(TIER.high.smoke, sun), glow = new Glow(TIER.high.glow), crumbs = new Crumbs(TIER.high.crumbs), glass = new Glass(TIER.high.glass, sun);
   scene.add(crumbs.mesh, glass.mesh, smoke.mesh, glow.mesh);
-  let T = TIER.high, time = 0, scale = 1, shake = 0, shakeOut = 0, groundE = 0, roll = null, dim = 1, dimTo = 1, ringCd = 0, tokens = 60, budgeted = false, thin = 1, lastNow = 0, jolt = .5;
+  let T = TIER.high, time = 0, scale = 1, shake = 0, shakeOut = 0, groundE = 0, roll = null, dim = 1, dimTo = 1, idle = 9, big = 0, tierName = 'high', ringCd = 0, tokens = 60, budgeted = false, thin = 1, lastNow = 0, jolt = .5;
   const cells = new Map(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
 
   // -- helpers ---------------------------------------------------------------------------------
@@ -37,13 +38,15 @@ export function createFX(world) {
   function addShake(a, p) { const ref = world.three.camera.position.length() || 60; shake += a * Math.min(1.6, ref / Math.max(8, p ? camDist(p) : ref)); }
 
   function puff(p, n, spread, vel, size, grow, life, alpha, col, o = {}) {
+    // Air that is already full gets no more dust: another puff there costs fill-rate and shows nothing.
+    if (col !== MIST) { const k = Math.max(o.strong ? .35 : 0, 1.45 - smoke.crowd(p[0], p[1], p[2])); if (k <= 0) return; n *= Math.min(1, k); }
     const room = smoke.room(); n *= T.k * room; let c = Math.floor(n) + (R() < n % 1 ? 1 : 0);
     if (budgeted) { c = Math.min(c, Math.floor(tokens)); tokens -= c; alpha *= thin; life *= .55 + .45 * thin; }
     while (c-- > 0) {
       const s = size * rr(.65, 1.35);
       smoke.add(p[0] + S() * spread, Math.max(.1, p[1] + S() * spread * .7), p[2] + S() * spread,
         (o.vx || 0) + S() * vel, (o.vy || 0) + S() * vel * .7 + (o.up || 0) * R(), (o.vz || 0) + S() * vel,
-        s, grow * rr(.6, 1.3), life * rr(.65, 1.3), alpha * rr(.7, 1.1), col || pick(), o.drag ?? 1.7, o.buoy ?? .05, o.heat || 0, o.ground || 0, o.fade ?? .1);
+        s, grow * rr(.6, 1.3), life * rr(.65, 1.3), alpha * rr(.7, 1.1), col || pick(), o.drag ?? 1.7, o.buoy ?? .05, o.heat || 0, o.ground || 0, o.fade ?? .1, col === MIST || col === STEAM);
     }
   }
   function chips(p, n, vel, size, dir, up = 1) {
@@ -63,7 +66,7 @@ export function createFX(world) {
   }
   /** pyroclastic ring: heavy dust hugging the street and rolling outwards from (x,z) */
   function groundRing(x, z, r0, speed, n, size, alpha) {
-    n = Math.max(3, Math.round(n * T.k * smoke.room())); const a0 = R() * 6.283;
+    n = Math.max(3, Math.round(n * T.k * smoke.room() * Math.max(.25, Math.min(1, 1.5 - smoke.crowd(x + r0 * .7, 1, z + r0 * .7))))); const a0 = R() * 6.283;
     for (let i = 0; i < n; i++) {
       const a = a0 + i / n * 6.283 + S() * .25, c = Math.cos(a), s = Math.sin(a), k = speed * rr(.55, 1.15), q = r0 * rr(.7, 1.1), z0 = size * rr(.6, 1.2);
       smoke.add(x + c * q, z0 * .35, z + s * q, c * k, rr(0, .5), s * k, z0, size * rr(.45, .9), rr(3.5, 7.5), alpha * rr(.7, 1), pick(), rr(.75, 1.15), rr(.02, .1), 0, 1, .25);
@@ -79,7 +82,6 @@ export function createFX(world) {
     if (v) for (let i = 0; i < 3; i++) c.v[i] += (v[i] || 0);
   }
   const K_DUST = 1e7, K_POW = 2e7, K_IMP = 3e7, K_CRACK = 4e7, K_BALL = 5e7, K_WET = 6e7;
-  const MIST = [.88, .93, .95];
 
   function event(ev) {
     switch (ev.e) {
@@ -144,7 +146,7 @@ export function createFX(world) {
     const m = pts[pts.length >> 1]; glow.add(FLASH, m[0], m[1], m[2], 0, 0, 0, .55, 4, 1.7, .5, .12);
   }
   function blast(ev, crowd = 1) {
-    const p = ev.p, k = Math.max(.15, ev.k ?? .6), r = Math.max(1, ev.r || 3) * (.55 + k * .35), q = r / 3;
+    idle = 0; volume.flash(ev.p, Math.min(1.6, .5 + (ev.k ?? .6))); const p = ev.p, k = Math.max(.15, ev.k ?? .6), r = Math.max(1, ev.r || 3) * (.55 + k * .35), q = r / 3;
     glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, r * 2.6, 9, 6, 3, .13, r * 6);
     glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, r * 1.2, 5, 2, .5, .42, 0);
     glow.add(RING, p[0], p[1], p[2], 0, 0, 0, r * .4, .9, .8, .68, .36, r * 11);
@@ -163,14 +165,19 @@ export function createFX(world) {
     const p = [o[0] + d[0] * D + v0.x * h * 1.0, o[1] + d[1] * D + v0.y * h * 1.0, o[2] + d[2] * D + v0.z * h * 1.0];
     if (p[1] < 1) return;
     glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, h * .8, 5, 2.6, .9, .12);
-    for (let i = 0; i < 6; i++) smoke.add(p[0] + S() * h * .3, p[1] + S() * h * .1, p[2] + S() * h * .3, d[0] * rr(1, 7) + S() * .4, rr(.1, .7), d[2] * rr(1, 7) + S() * .4, h * rr(.12, .26), h * .5, rr(.35, .8), .42, STEAM, 3, .3, 0, 0, .03);
+    for (let i = 0; i < 6; i++) smoke.add(p[0] + S() * h * .3, p[1] + S() * h * .1, p[2] + S() * h * .3, d[0] * rr(1, 7) + S() * .4, rr(.1, .7), d[2] * rr(1, 7) + S() * .4, h * rr(.12, .26), h * .5, rr(.35, .8), .42, STEAM, 3, .3, 0, 0, .03, 1);
     shake += .16;
   }
 
   // -- turning merged cells into particles -------------------------------------------------------
   function flush() {
     if (!cells.size) return;
-    const list = [...cells.values()]; cells.clear();
+    let list = [...cells.values()]; cells.clear();
+    // Only real events keep a cloud alive. Once nothing big has happened for a while, the grinding of a settling pile stops feeding it.
+    for (const c of list) if (c.m > .42 && c.kind !== K_CRACK && c.kind !== K_WET) big++;
+    if (big > 3) idle = 0; // a lone slab shifting still puffs, but does not hold the whole cloud up
+    if (idle > 1.2 && smoke.n > 50) list = list.filter(c => c.kind === K_WET || c.kind === K_BALL || c.m > .3 || R() < .25);
+    if (!list.length) return;
     if (list.length > T.cells) { list.sort((a, b) => b.s * (b.kind === K_CRACK ? .4 : 1) - a.s * (a.kind === K_CRACK ? .4 : 1)); }
     const N = Math.min(list.length, T.cells), crowd = Math.min(1, 6 / Math.max(6, N) + .3);
     // sustained collapse: a steady trickle of thinner puffs, so the breaking pieces stay in view
@@ -212,30 +219,35 @@ export function createFX(world) {
     if (a > .3 && R() < t * 10 * a) puff([S() * 7, rr(3, 22), S() * 7], 1, .6, .3, .3, .4, 1.6, .3, null, { vy: -.8, buoy: -.4 });
     if (a > .45 && R() < t * 8) chips([S() * 9, .1, S() * 9], 3, 2.4, .05, null, 1.4);
   }
+  const volume = createVolume(world, smoke, sun);
+  if (world.addPass) world.addPass(volume);
   const api = {
-    event,
+    event, volume,
+    /** 'classic' (cards) or 'volumetric'; onFail is called if this device cannot hold it */
+    setSmoke(mode, onFail) { if (onFail) volume.onFail = onFail; volume.enable(mode === 'volumetric' && !!world.addPass, tierName === 'low' ? 1 : 0); },
     /** stats.quake while the shaker runs, else null */
     setQuake(q, amp) { quake = q; qAmp = amp || 0; },
     muzzle(o, d) { muzzle(o, d); },
     setTimeScale(s) { scale = s; },
     setLoadView(b) { dimTo = b ? .17 : 1; },
-    setQuality(q) { T = TIER[q] || TIER.med; smoke.limit = T.smoke; smoke.fillBudget = T.fill; glow.limit = T.glow; crumbs.limit = T.crumbs; glass.limit = T.glass; glass.perFrame = T.panes;
+    setQuality(q) { tierName = q; if (volume.active) volume.enable(true, q === 'low' ? 1 : 0); T = TIER[q] || TIER.med; smoke.limit = T.smoke; smoke.fillBudget = T.fill; glow.limit = T.glow; crumbs.limit = T.crumbs; glass.limit = T.glass; glass.perFrame = T.panes;
       smoke.n = Math.min(smoke.n, T.smoke); glow.n = Math.min(glow.n, T.glow); crumbs.head %= T.crumbs; glass.head %= T.glass; },
     /** dt is real seconds; the effects follow the game's time scale themselves */
     update(dt) {
       // follow the wall clock even when frames are long, or dust would outlast the collapse on slow devices
       const now = performance.now(); if (lastNow) dt = Math.min(.3, Math.max(dt, (now - lastNow) / 1000)); lastNow = now;
-      tokens = Math.min(T.rate * .6, tokens + T.rate * dt); jolt = Math.min(.5, jolt + dt * .45); readSun(); dim += (dimTo - dim) * Math.min(1, dt * 7); smoke.uni.dim.value = glass.uni.dim.value = dim;
+      tokens = Math.min(T.rate * .6, tokens + T.rate * dt); jolt = Math.min(.5, jolt + dt * .45); readSun(); idle += dt * Math.max(.4, scale); big *= Math.exp(-dt * 1.3); smoke.hurry = 1 + Math.min(2.2, Math.max(0, idle - 1.6) * .7) * Math.min(1, Math.max(0, smoke.n - 40) / 90); // the air clears within a few seconds of the last strong event
+      dim += (dimTo - dim) * Math.min(1, dt * 7); smoke.uni.uTone.value = .45 + .55 * dim; smoke.uni.dim.value = glass.uni.dim.value = dim;
       const t = dt * Math.max(0, scale === 0 ? 0 : .25 + scale * .75); // dust runs a touch quicker than slow-mo concrete
       recent *= Math.exp(-dt * 1.6); flushBlasts(); quakeDust(t); flush(); collapseDust(t); time += t;
       const cam = world.three.camera; cam.updateMatrixWorld();
       if (t > 0) for (let n = Math.ceil(t / .05), i = 0; i < n; i++) { crumbs.update(t / n); glass.update(t / n); glow.update(t / n); }
-      smoke.update(t, cam, time);
+      smoke.update(t, cam, time); smoke.uni.uVol.value = volume.cards ? 0 : 1; volume.update(t, dim);
       crumbs.mesh.material.color.setScalar(.15 + .85 * dim); if (dim < .5) crumbs.mesh.count = Math.ceil(crumbs.count * .35); // load view: keep the structure readable
       if (shake > .012 && world.shake) { world.shake(Math.min(1.5, shake)); } shake = 0;
     },
     clear() { cells.clear(); blasts.length = 0; quake = null; groundE = 0; shake = 0; smoke.clear(); glow.clear(); crumbs.clear(); glass.clear(); },
-    get counts() { return { smoke: smoke.n, fill: smoke.fill, glow: glow.n, crumbs: crumbs.count, glass: glass.count, moving: crumbs.act.length + glass.act.length }; },
+    get counts() { return { smoke: smoke.n, idle, fill: smoke.fill, glow: glow.n, crumbs: crumbs.count, glass: glass.count, moving: crumbs.act.length + glass.act.length }; },
   };
   api.setQuality('high');
   return api;

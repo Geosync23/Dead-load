@@ -9,6 +9,7 @@ export class Smoke {
   constructor(max, sun) {
     this.max = max; this.limit = max; this.n = 0; this.fill = 0; this.fillBudget = 5;
     this.p = new Float32Array(max * ST);
+    this.dens = new Float32Array(64 * 64 * 8); this.hurry = 1; // opacity per 4 m cell of air, and how fast everything ages
     this.order = new Uint16Array(max); this.key = new Float32Array(max);
     this.buf = new THREE.InstancedInterleavedBuffer(new Float32Array(max * 12), 12);
     this.buf.setUsage(THREE.DynamicDrawUsage);
@@ -21,22 +22,23 @@ export class Smoke {
     g.instanceCount = 0;
     this.uni = {
       map: { value: makePuffAtlas() }, sunDir: { value: sun.dir }, sunCol: { value: sun.col },
-      skyCol: { value: sun.sky }, dim: { value: 1 },
+      skyCol: { value: sun.sky }, dim: { value: 1 }, uVol: { value: 0 }, uTone: { value: 1 },
     };
     const m = new THREE.ShaderMaterial({
       uniforms: this.uni, transparent: true, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: /* glsl */`
         attribute vec4 iPos, iA, iC;           // pos+size | rot,cell,alpha,heat | rgb,erosion
-        uniform vec3 sunDir;
+        uniform vec3 sunDir; uniform float uVol;
         varying vec2 vUv, vRot; varying vec4 vA, vC; varying vec3 vSun; varying float vY;
         void main(){
+          if (uVol > .5 && iA.y < 7.5) { gl_Position = vec4(3., 3., 3., 1.); return; }   // drawn by volume.js instead
           float c = cos(iA.x), s = sin(iA.x);
           vec2 q = vec2(c*position.x - s*position.y, s*position.x + c*position.y);
           vec4 mv = viewMatrix * vec4(iPos.xyz, 1.);
           mv.xy += q * iPos.w; mv.z += iPos.w * .35;
           gl_Position = projectionMatrix * mv;
-          vec2 cell = vec2(mod(iA.y, 2.), floor(iA.y * .5));
+          float id = mod(iA.y, 8.); vec2 cell = vec2(mod(id, 2.), floor(id * .5));
           vUv = (position.xy * .5 + .5 + cell) * .5;
           vRot = vec2(c, s); vA = iA; vC = iC;
           vSun = normalize((viewMatrix * vec4(sunDir, 0.)).xyz);
@@ -44,7 +46,7 @@ export class Smoke {
           vY = (iPos.y + (viewMatrix[1][0]*q.x + viewMatrix[1][1]*q.y) * iPos.w) / iPos.w;
         }`,
       fragmentShader: /* glsl */`
-        uniform sampler2D map; uniform vec3 sunCol, skyCol; uniform float dim;
+        uniform sampler2D map; uniform vec3 sunCol, skyCol; uniform float dim, uTone;
         varying vec2 vUv, vRot; varying vec4 vA, vC; varying vec3 vSun; varying float vY;
         void main(){
           vec4 t = texture2D(map, vUv);
@@ -61,7 +63,7 @@ export class Smoke {
           float h = vA.w * (.45 + .75 * t.a * t.b);
           vec3 fire = vec3(3.6, 1.25, .22) * smoothstep(.12, .75, h) + vec3(2.6, 2.4, 1.5) * smoothstep(.62, 1.05, h);
           col = mix(col, fire, smoothstep(.08, .5, h));
-          gl_FragColor = vec4(col, 1.);
+          gl_FragColor = vec4(col * uTone, 1.);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
           gl_FragColor = vec4(gl_FragColor.rgb * a, a);
@@ -74,7 +76,7 @@ export class Smoke {
   }
 
   /** o: {p,v,size,grow,life,alpha,col,drag,buoy,heat,ground,fade} */
-  add(x, y, z, vx, vy, vz, size, grow, life, alpha, col, drag = 1.6, buoy = 0, heat = 0, ground = 0, fade = .12) {
+  add(x, y, z, vx, vy, vz, size, grow, life, alpha, col, drag = 1.6, buoy = 0, heat = 0, ground = 0, fade = .12, card = 0) {
     let i;
     if (this.n < this.limit) i = this.n++;
     else { // full: replace the oldest-looking of a few random candidates
@@ -86,8 +88,12 @@ export class Smoke {
     p[o] = x; p[o + 1] = y; p[o + 2] = z; p[o + 3] = vx; p[o + 4] = vy; p[o + 5] = vz;
     p[o + 6] = size; p[o + 7] = grow; p[o + 8] = Math.random() * 6.283; p[o + 9] = (Math.random() - .5) * .5;
     p[o + 10] = 0; p[o + 11] = life; p[o + 12] = drag; p[o + 13] = buoy; p[o + 14] = alpha; p[o + 15] = heat;
-    p[o + 16] = col[0]; p[o + 17] = col[1]; p[o + 18] = col[2]; p[o + 19] = (Math.random() * 4) | 0; p[o + 20] = ground; p[o + 21] = fade;
+    p[o + 16] = col[0]; p[o + 17] = col[1]; p[o + 18] = col[2]; p[o + 19] = ((Math.random() * 4) | 0) + (card ? 8 : 0); p[o + 20] = ground; p[o + 21] = fade; // cell 8+: always a card
   }
+
+  /** how opaque the air already is around a point: about 1 when a new puff would hardly show */
+  crowd(x, y, z) { return this.dens[this.slot(x, y, z)] / 1.5; }
+  slot(x, y, z) { return ((Math.floor(x / 4) & 63) * 64 + (Math.floor(z / 4) & 63)) * 8 + Math.min(7, Math.max(0, Math.floor(y / 4))); }
 
   /** 1 = plenty of fill-rate left, falls to ~0.1 as puffs cover the screen many times over */
   room() { return Math.max(.05, Math.min(1, 1.5 - this.fill / this.fillBudget)); }
@@ -95,10 +101,10 @@ export class Smoke {
   update(dt, cam, time) {
     const p = this.p, e = cam.matrixWorldInverse.elements;
     const f = cam.projectionMatrix.elements[5], asp = cam.aspect || 1, over = 1 + Math.min(.7, Math.max(0, this.fill / this.fillBudget - 1) * .7);
-    let fill = 0;
+    let fill = 0; this.dens.fill(0);
     for (let i = 0; i < this.n; i++) {
       let o = i * ST;
-      p[o + 10] += dt * over * (p[o + 1] > 6 ? 1.6 : 1);
+      p[o + 10] += dt * over * this.hurry * (p[o + 1] > 6 ? 1.6 : 1);
       while (p[o + 10] >= p[o + 11]) { // swap-remove the dead
         if (--this.n <= i) { o = -1; break; }
         p.copyWithin(o, this.n * ST, this.n * ST + ST); p[o + 10] += dt * over;
@@ -116,6 +122,7 @@ export class Smoke {
       if (p[o + 1] < floor) { p[o + 1] += (floor - p[o + 1]) * Math.min(1, dt * 6); if (p[o + 4] < 0) p[o + 4] = 0; }
       const z = -(e[2] * p[o] + e[6] * p[o + 1] + e[10] * p[o + 2] + e[14]);
       this.key[i] = z; const r = s * f / Math.max(z, 1); fill += r * r / asp;
+      const life = p[o + 10] / p[o + 11]; this.dens[this.slot(p[o], p[o + 1], p[o + 2])] += p[o + 14] * Math.min(1, (1 - life) * 2.2) * Math.min(1.6, s * s * .16);
     }
     this.fill = fill * .5;
     const n = this.n, ord = this.order.subarray(0, n), key = this.key;

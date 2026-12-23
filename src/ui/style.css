@@ -154,7 +154,7 @@ input[type=range]:active::-webkit-slider-thumb{background:linear-gradient(90deg,
 .pack{width:100%;height:60px;margin-top:8px;flex-direction:column;line-height:1}.pack span{font:900 28px/1 var(--sign)}.pack small{font-size:14px;font-weight:600;margin-top:3px}
 .plist{display:flex;flex-direction:column}.plist button{display:grid;grid-template-columns:30px 1fr;column-gap:10px;align-items:center;text-align:left;min-height:52px;padding:5px 6px;border-top:1px solid #d9d2c4}.plist button:first-child{border:0}.plist .ico,.sq8{grid-row:1/3;width:24px;height:24px;border-radius:4px}.plist b{font-size:18px;line-height:20px;font-weight:700}.plist small{font-size:14px;font-weight:500;color:var(--soft)}.plist button:disabled{opacity:.4}
 .fchip{position:absolute;left:0;top:0;margin:-78px 0 0 -46px;width:92px;text-align:center;background:var(--gc);color:var(--gk);font-size:16px;font-weight:800;padding:4px 0;border-radius:4px;box-shadow:0 0 0 2px #fff,0 5px 12px #0005}
-.toast{position:absolute;left:50%;top:calc(138px + var(--st));transform:translateX(-50%);background:var(--ink);color:var(--chalk);font-size:18px;font-weight:700;padding:8px 16px;border-radius:4px;white-space:nowrap}
+.toast{position:absolute;left:50%;top:calc(138px + var(--st));transform:translateX(-50%);background:var(--ink);color:var(--chalk);font-size:18px;font-weight:700;padding:8px 16px;border-radius:4px;width:max-content;max-width:calc(100% - 24px);text-align:center;line-height:1.15}
 .popping .switches,.popping .hint{display:none}
 /* phases sheet: takes the deck's place so the building stays in view */
 .phasing .deck>*:not(.phases){display:none}

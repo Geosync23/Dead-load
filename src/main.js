@@ -6,12 +6,14 @@ import {createFX} from './fx/fx.js';
 import {createAudio} from './audio/audio.js';
 import {createUI} from './ui/ui.js';
 import {MAX_SLOTS} from './sim/const.js';
+import {createSession} from './session.js';
+import {platform} from './platform.js';
 import {U} from './render/materials/glsl.js';
 
 const store={get(k,d){try{return localStorage.getItem(k)??d;}catch{return d;}},set(k,v){try{localStorage.setItem(k,v);}catch{}}};
 const canvas=document.getElementById('view'),coarse=matchMedia('(pointer:coarse)').matches;
 let quality=store.get('deadload.quality',null);if(!['low','med','high'].includes(quality))quality=coarse&&(navigator.hardwareConcurrency||4)<6?'med':'high';
-let ui,fx,audio,world,token=0,ready=false,building=store.get('deadload.building','stilts');if(!BUILDINGS.some(b=>b.id===building))building='stilts';
+let session=null,ui,fx,audio,world,token=0,ready=false,building=store.get('deadload.building','stilts');if(!BUILDINGS.some(b=>b.id===building))building='stilts';
 
 // two snapshots, blended
 const A=new Float32Array(MAX_SLOTS*8),B=new Float32Array(MAX_SLOTS*8),out=new Float32Array(MAX_SLOTS*8);
@@ -20,6 +22,7 @@ for(const a of[A,B,out])for(let s=0;s<MAX_SLOTS;s++)a[s*8+3]=1;
 
 const host=createHost(onSim);
 function onSim(m){
+  if(m.type==='tape'||m.type==='arrived'||m.type==='replayEnd'||m.type==='drift'||m.type==='error'&&m.tape){if(m.token===undefined||m.token===token)session.message(m);if(m.type==='error')start(building);return;}
   if(m.type==='error'){console.error(m.message);ui?.loading(null,'');ui?.event({e:'error',message:'The simulation could not start on this device.'});return;}
   if(m.type==='warn'){console.warn(m.message);return;}
   if(m.token!==undefined&&m.token!==token)return;
@@ -35,7 +38,9 @@ function onSim(m){
   if(m.geo)world.appendGeo(m.geo);
   if(m.chunks)world.setChunks(m.chunks);
   stats=m.stats;wa=wb;wb=stats.wreck;ca=cb;cb=stats.winch;{const w=m.water;if(!w||w.clear)W=Wb=null;else{Wb=W?.bucket||w.bucket;if(!w.sheet)w.sheet=W?.sheet||null;W=w;}}qa=qb;qb=stats.quake?.a||[0,0];
-  if(m.events.length)for(const e of m.events){world.event(e);fx.event(e);audio.event(e);ui.event(e);}
+  session.stats(stats);
+  if(m.ff){for(const e of m.events){world.event(e);if(e.e.startsWith('c4'))ui.event(e);}} // rushing through a tape: results without the noise
+  else if(m.events.length)for(const e of m.events){if(e.e==='note'){session.note(e);continue;}world.event(e);fx.event(e);audio.event(e);ui.event(e);}
 }
 function blend(){
   const t=Math.min(1,(performance.now()-tB)/gap),n=Math.max(slotsA,slotsB);
@@ -52,19 +57,20 @@ function blend(){
 // tell the simulation what the close-up cutaway hides, so a tap lands on what is visible
 let lookKey='';
 function look(){const k=U.uClose.value,c=world.three.camera.position,p=U.uPivot.value;const key=k<.1?'':[k,c.x,c.y,c.z,p.x,p.y,p.z].map(v=>v.toFixed(2)).join();if(key===lookKey)return;lookKey=key;host.send({c:'view',k,o:[c.x,c.y,c.z],p:[p.x,p.y,p.z]});}
-function start(id){lookKey='';building=id;store.set('deadload.building',id);token++;ready=false;ui.loading(.6,'Pouring concrete');host.send({c:'init',building:id,seed:1,quality,token});}
+function start(id,extra){lookKey='';if(!extra)session?.reset();building=id;store.set('deadload.building',id);token++;ready=false;ui.loading(.6,'Pouring concrete');host.send({c:'init',building:id,seed:1,quality,token,...extra});}
 
 async function boot(){
   const pre=document.getElementById('boot');
   world=await createWorld(canvas,{quality});fx=createFX(world);audio=createAudio();
-  ui=createUI({world,audio,fx,buildings:BUILDINGS,current:building,quality,
+  session=createSession({host,start,world});
+  ui=createUI({session,platform,world,audio,fx,buildings:BUILDINGS,current:building,quality,
     send(c){if(c.c==='quality')setQuality(c.quality);host.send(c);},onBuilding:start,onReset:()=>start(building)});
   const size=()=>{const r=canvas.parentElement.getBoundingClientRect();world.resize(Math.max(1,r.width),Math.max(1,r.height),Math.min(devicePixelRatio||1,3));};
   addEventListener('resize',size);new ResizeObserver(size).observe(canvas.parentElement);size();
   start(building);let last=performance.now();
-  const frame=now=>{requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;host.tick();if(ready){blend();fx.update(dt);}audio.update(dt,stats);ui.update(stats,dt);world.render(dt);if(ready)look();};
+  const frame=now=>{requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000);last=now;host.tick();if(ready){blend();fx.update(dt);}audio.update(dt,stats);ui.update(stats,dt);world.render(dt);if(ready){look();session.camera(now);}};
   requestAnimationFrame(frame);
-  window.__game={world,host,fx,audio,ui,get stats(){return stats;},start};
+  window.__game={session,platform,world,host,fx,audio,ui,get stats(){return stats;},start};
 }
 function setQuality(q){quality=q;store.set('deadload.quality',q);world.setQuality(q);fx.setQuality(q);}
 boot().catch(e=>{console.error(e);ui?.loading?.(null,'');const m=document.createElement('p');m.style.cssText='position:fixed;inset:auto 16px 16px;background:#f4f1ea;color:#16181a;padding:14px;z-index:99;font:16px sans-serif';m.textContent='Dead Load needs WebGL 2 and WebAssembly. '+e.message;document.body.append(m);});

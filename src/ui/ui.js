@@ -7,6 +7,8 @@ import { createInput } from './input.js';
 import { title } from './title.js';
 import { createC4, C4_TRAY } from './c4.js';
 import { createNear } from './near.js';
+import { createSaved, cleanUI } from './saved.js';
+import { createPlayer } from './player.js';
 import { ramp, RAMP_CSS } from './ramp.js';
 
 const $ = (s, r = document) => r.querySelector(s), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -26,7 +28,7 @@ const density = t => 300 * Math.pow(19000 / 300, t), matName = d => MATERIALS.re
 const tonnes = kg => kg >= 9950 ? Math.round(kg / 1000) + ' t' : kg >= 1000 ? (kg / 1000).toFixed(1) + ' t' : Math.round(kg / 10) * 10 + ' kg';
 const num = n => Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ',');
 
-export function createUI({ world, send, audio, fx, buildings, onBuilding, onReset, current, quality }) {
+export function createUI({ world, send, audio, fx, buildings, onBuilding, onReset, current, quality, session, platform }) {
   const hud = $('#hud') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'hud' })), canvas = $('#view');
   const S = { // everything the player can set
     tool: 'hammer', hammer: .38, c4: .45, stagger: .12, lance: .5, winch: .6, wmass: .5, wh: .4, amp: .45, freq: .45, wave: .45, mass: .5, speed: .42, dens: .72, rad: .45, time: .6, load: false,
@@ -169,11 +171,12 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
 
   let lastSwing = -9;
   const input = createInput(canvas, world, {
-    kind: () => TOOLS.find(t => t.id === S.tool).kind, holdEvery: () => S.tool === 'cannon' ? 330 : 245, any() { audio.unlock(); }, 
+    kind: () => watching() ? 'look' : TOOLS.find(t => t.id === S.tool).kind, holdEvery: () => S.tool === 'cannon' ? 330 : 245, any() { audio.unlock(); }, 
     eager: () => S.tool === 'hammer' || (world.closeness || 0) > .6, /* rapid hammering must never read as a double tap; close up, every tool answers at once */ windup(c) { if (inTool('hammer')) swingFx(c.x, c.y, S.hammer); }, // the hammer is already falling while we wait for a second tap
     press(c) { if (inTool('c4')) c4.press(c); }, pressEnd() { if (inTool('c4')) c4.pressEnd(); },
-    double(c) { c4.pressEnd(); near.go(c.ray(c.x, c.y)); }, moving(b) { fingerT = b ? .001 : 0; if (b && collapseT > 0) collapseT = Math.max(collapseT, 1); },
+    double(c) { if (watching()) player.free(); c4.pressEnd(); near.go(c.ray(c.x, c.y)); }, moving(b) { if (b && watching()) player.free(); fingerT = b ? .001 : 0; if (b && collapseT > 0) collapseT = Math.max(collapseT, 1); },
     act(c) {
+      if (watching()) { player.toggle(); return; }
       const r = c.ray(c.x, c.y);
       switch (S.tool) {
         case 'look': { let best = -1, bd = 40; pins.forEach((p, i) => { const q = p.at; if (q && S.tips) { const d = Math.hypot(q[0] - c.x, q[1] - c.y); if (d < bd) { bd = d; best = i; } } }); if (best >= 0) { showTip(best); click(); } break; }
@@ -200,9 +203,56 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
 
   // ---- C4 and close-up ------------------------------------------------------------------------------
   let toastT = 0; const toast = t => { el.toast.textContent = t; el.toast.hidden = false; toastT = Math.max(1.8, t.length * .075); };
-  const c4 = createC4({ S, send, hud, click, buzz, store, toast, began, setTime: v => setTime(v), slider, paintSlider, world, onBoom: n => run.charges += n });
+  const c4 = createC4({ S, send, hud, click, buzz, store, toast, began, setTime: v => setTime(v), slider, paintSlider, world, onBoom: n => { run.charges += n; shotT = 1.3; }, beforeBoom: () => keepSetup() });
   let autoMini = false;
   const near = createNear({ hud, world, send, click, building: () => buildings.find(b => b.id === S.building), onEnter() { if (!hud.classList.contains('mini')) { autoMini = true; setMini(true); } }, onLeave() { if (autoMini) setMini(false); autoMini = false; } });
+
+  // ---- saved setups and replays ----------------------------------------------------------------------
+  let shot = '', shotT = 0, playing = null, setupOf = 0; const watching = () => !!player && player.on;
+  /** a small picture of the scene as it is now; the canvas can only be read right after drawing */
+  const snapshot = () => {
+    try { const c = document.createElement('canvas'), w = canvas.width, h = canvas.height, k = Math.min(w / 4, h / 3) * .86; c.width = 176; c.height = 132; world.render(0); c.getContext('2d').drawImage(canvas, (w - 4 * k) / 2, Math.max(0, h * .46 - 1.5 * k), 4 * k, 3 * k, 0, 0, 176, 132); return c.toDataURL('image/jpeg', .72); } catch { return ''; }
+  };
+  const uiData = thumb => ({ name: '', date: Date.now(), thumb: thumb || '', by: c4.by(), run: { ...run }, c4: c4.snap() });
+  async function capture(kind, thumb) { const asked = session.capture(kind), u = uiData(thumb || snapshot()), t = await asked; t.ui = u; return t; }
+  /** the moment before a detonation; asked for first, so the simulation answers before it obeys the blast */
+  function keepSetup() { if (!session || watching()) return; const k = ++setupOf; capture('state').then(t => { if (k === setupOf) saved.keepLast(t); }).catch(e => console.warn('last setup', e)); }
+  const saved = session && createSaved({
+    platform, buildings, click, toast: t => toast(t), body: () => el.sheet.dataset.s === 'saved' && !el.sheet.hidden ? $('.body', el.sheet) : null, canSave: () => !watching() && !session.busy,
+    makeState: () => capture('state'), makeReplay: () => capture('replay', shot), onRestore(t) { if (!t) return; closeSheet(); if (watching()) player.leave(); fx.clear(); session.restore(t); }, onPlay: t => watch(t),
+  });
+  const player = session && createPlayer({ hud, session, click, getTime: () => S.time, setTime: (v, q) => setTime(v, q) });
+  function watch(t) { closeSheet(); playing = t; if (!watching()) toolWas = S.tool; setTool('look', true); if (autoMini) near.reset(); fx.clear(); session.play(t); }
+  function busyBar(v, text) { el.busy.hidden = v == null; if (v != null) { $('b', el.busy).textContent = text; $('u', el.busy).style.transform = `scaleX(${clamp(v, .02, 1)})`; } }
+  if (session) session.on(m => {
+    if (m.type === 'building') { S.building = m.id; resetRun(); fx.clear(); paintSite(); shot = ''; }
+    else if (m.type === 'start') { rushText = m.mode === 'state' ? 'Bringing it back' : ''; if (m.mode === 'replay') { player.start(m); recordedView(0); } else busyBar(.02, rushText); }
+    else if (m.type === 'progress') { c4.hush(); busyBar(m.v, rushText || 'Finding the moment'); }
+    else if (m.type === 'arrived') {
+      busyBar(null); c4.hush(); fx.clear(); lastTop = 0; topV = 0; run.down = 0; downT = 0; standWas = lastStand; collapseT = 0; if (player.on) { player.arrived(); recordedView(lastN); }
+      if (m.tape) { const u = cleanUI(m.tape.ui); Object.assign(run, u.run, { on: false, down: 0 }); setTool('c4', true); c4.load(u.c4); paintSlider('c4'); paintSlider('stagger'); toast((u.name || 'Last setup') + ' is back'); }
+    }
+    else if (m.type === 'end') player.ended(); else if (m.type === 'live') { busyBar(null); if (watching()) { player.leave(); setTool(toolWas === 'ball' ? 'look' : toolWas, true); } }
+    else if (m.type === 'drift') toast('Recorded in another version of the game. It may end differently.');
+    else if (m.type === 'error') { busyBar(null); player.leave(); resetRun(); fx.clear(); paintSite(); toast(m.message || 'This file could not be played.'); }
+  });
+  let rushText = '', toolWas = 'c4';
+  let lastN = 0;
+  /** the recorded camera at a step: notes are sparse, so after a jump the latest one before it counts */
+  function recordedView(n) { if (!session.follow || !playing) return; let v = null; for (const [k, m] of playing.log) { if (k > n && v) break; if (m.c === 'note' && m.k === 'cam') v = m.v; } if (v && v.length === 6) world.setPose(v); }
+  async function playerDo(k) {
+    if (player.click(k)) return; click(k === 'close' ? 'open' : 'click');
+    if (k === 'over') { session.takeOver(); run.on = lastStand < .995; const u = cleanUI(playing && playing.ui); c4.load(u.c4 && { ...u.c4, batches: [] }); toast('Your turn'); }
+    if (k === 'close') { resetRun(); fx.clear(); session.stop(); }
+    if (k === 'save') { const t = playing; if (!t.ui) t.ui = uiData(''); if (!t.ui.thumb) t.ui.thumb = snapshot(); await saved.addReplay(t); }
+    if (k === 'export') { const t = playing; if (!t.ui) t.ui = uiData(''); await saved.export(t); }
+  }
+  /** Android's back button and Escape: close the topmost thing. True when there was something to close */
+  function back() {
+    if (title.active) return false; if (!el.sheet.hidden) { closeSheet(); return true; } if (hud.classList.contains('phasing')) { c4.togglePhases(false); return true; } if (hud.classList.contains('popping')) { c4.shut(); return true; }
+    if (hud.classList.contains('picking')) { DO.picker(); return true; } if (near.on) { near.out(); return true; } if (watching()) { playerDo('close'); return true; } if (!el.result.hidden) { el.result.hidden = true; return true; } return false;
+  }
+  window.DeadLoadBack = back;
 
   // ---- quiet HUD: everything folds into one strip, and steps aside by itself while you drag or it falls -----
   function setMini(b) { hud.classList.toggle('mini', b); hud.classList.remove('picking'); el.strip.hidden = !b; if (b) { c4.shut(); if (hud.classList.contains('phasing')) c4.togglePhases(false); } $('.bub', hud).setAttribute('aria-expanded', false); placeNotch(); }
@@ -233,21 +283,22 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   function banner(text, hot, key = text, cool = 9) { if (title.active || run.down || (banCd[key] || 0) > clock) return; banCd[key] = clock + cool; el.banner.innerHTML = `<span class="${hot ? 'hot' : ''}">${text}</span>`; banT = 2.3; }
   function plural(n, w, p = w + 's') { return n ? `${num(n)} ${n === 1 ? w : p}` : ''; }
   function showResult() {
-    const b = buildings.find(x => x.id === S.building), used = [plural(run.charges, 'charge'), plural(run.swings, 'swing'), plural(run.balls, 'cannonball'), plural(run.cuts, 'cut'), plural(run.drops, 'drop'), plural(run.pulls, 'pull'), plural(run.waves, 'wave')].filter(Boolean).slice(0, 3).join(', ');
-    el.banner.innerHTML = ''; el.result.innerHTML = `<button class="x" type="button" data-do="resClose" aria-label="Dismiss">${ICONS.close}</button><h2>It's down</h2><p class="tn"><b>${Math.max(1, Math.round(run.t))} s</b>${used ? `<span>${used}</span>` : ''}<span>${num(pieces)} pieces</span></p><div><button class="btn hotb" type="button" data-do="rebuild">Play again</button><button class="btn" type="button" data-do="nextSite">Next building</button></div>`;
+    const again = saved && run.charges && saved.last && saved.last.building === S.building, b = buildings.find(x => x.id === S.building), used = [plural(run.charges, 'charge'), plural(run.swings, 'swing'), plural(run.balls, 'cannonball'), plural(run.cuts, 'cut'), plural(run.drops, 'drop'), plural(run.pulls, 'pull'), plural(run.waves, 'wave')].filter(Boolean).slice(0, 3).join(', ');
+    el.banner.innerHTML = ''; el.result.innerHTML = `<button class="x" type="button" data-do="resClose" aria-label="Dismiss">${ICONS.close}</button><h2>It's down</h2><p class="tn"><b>${Math.max(1, Math.round(run.t))} s</b>${used ? `<span>${used}</span>` : ''}<span>${num(pieces)} pieces</span></p><div class="r-b">${session ? `${again ? '<button class="btn hotb" type="button" data-do="runBack">Run it back</button>' : ''}<button class="btn${again ? '' : ' hotb'}" type="button" data-do="watchRun">Watch replay</button>` : ''}<button class="btn" type="button" data-do="rebuild">Start fresh</button><button class="btn" type="button" data-do="nextSite">Next building</button></div>`;
     el.result.hidden = false; el.result.setAttribute('aria-label', `${b ? b.name : 'Building'} is down`); buzz([20, 60, 20]); paintTip();
   }
 
   // ---- sheets -------------------------------------------------------------------------------------
   let opener = null;
-  function openSheet(name) {
+  function openSheet(name, tab) {
     opener = document.activeElement; const h = $('h2', el.sheet), b = $('.body', el.sheet); el.sheet.dataset.s = name; click('open');
+    if (name === 'saved') { h.textContent = 'Saved'; el.sheet.hidden = false; saved.open(tab); $('header button', el.sheet).focus({ preventScroll: true }); return; }
     if (name === 'sites') {
       h.textContent = 'Pick a building'; const tall = Math.max(...buildings.map(x => x.height)), H = innerHeight < 520 ? 128 : 236, k = (H - 22) / Math.max(tall, 30);
       b.innerHTML = `<div class="street">${buildings.map(x => `<button class="lot${x.id === S.building ? ' on' : ''}" type="button" data-site="${x.id}">${elevation(x, 132, H, k)}<b>${x.name}</b><span class="tn lot-n">${kindOf(x)}, ${Math.round(x.height)} m</span><span class="lot-b">${x.blurb || ''}</span></button>`).join('')}</div>`;
     } else {
       h.textContent = 'Settings'; const row = (l, k, d) => `<div class="row"><span><b>${l}</b><small>${d}</small></span><button class="sw" type="button" role="switch" data-set="${k}" aria-checked="${S[k]}" aria-label="${l}"><i></i></button></div>`;
-      b.innerHTML = `<div class="row q"><span><b>Quality</b><small>Lower it if the game stutters.</small></span><div class="seg" role="radiogroup" aria-label="Quality">${[['low', 'Low'], ['med', 'Medium'], ['high', 'High']].map(([v, t]) => `<button type="button" role="radio" data-q="${v}" class="${S.quality === v ? 'on' : ''}" aria-checked="${S.quality === v}">${t}</button>`).join('')}</div></div>
+      b.innerHTML = `${session ? `<div class="row two"><button class="btn" type="button" data-do="setups">${ICONS.save}Saved setups</button><button class="btn" type="button" data-do="replays">${ICONS.film}Replays</button></div>` : ''}<div class="row q"><span><b>Quality</b><small>Lower it if the game stutters.</small></span><div class="seg" role="radiogroup" aria-label="Quality">${[['low', 'Low'], ['med', 'Medium'], ['high', 'High']].map(([v, t]) => `<button type="button" role="radio" data-q="${v}" class="${S.quality === v ? 'on' : ''}" aria-checked="${S.quality === v}">${t}</button>`).join('')}</div></div>
         <div class="row q"><span><b>Smoke</b><small class="sm-t">${smokeText()}</small></span><div class="seg" role="radiogroup" aria-label="Smoke">${[['classic', 'Classic'], ['volumetric', 'Volumetric']].map(([v, t]) => `<button type="button" role="radio" data-smoke="${v}" class="${S.smoke === v ? 'on' : ''}" aria-checked="${S.smoke === v}">${t}</button>`).join('')}</div></div>
         ${row('Sound', 'sound', 'Impacts, creaks and the city.')}${row('Tips', 'tips', 'Mark the columns worth hitting.')}${navigator.vibrate ? row('Vibration', 'buzz', 'A tap in the hand with every hit.') : ''}
         <div class="row ends2"><button class="btn" type="button" data-do="home">Reset view</button><button class="btn" type="button" data-do="clearBalls">Clear cannonballs</button><button class="btn" type="button" data-do="hintShow">Show controls</button></div>`;
@@ -265,6 +316,8 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   function paintSite() { const b = buildings.find(x => x.id === S.building) || buildings[0]; if (!b) return; $('.site-name', hud).textContent = b.name; $('.site-sub', hud).textContent = `${kindOf(b)}, ${Math.round(b.height)} m`; }
 
   const DO = {
+    setups: () => openSheet('saved', 'setups'), replays: () => openSheet('saved', 'replays'), smoke: () => { setSmoke(S.smoke === 'classic' ? 'volumetric' : 'classic'); click('toggle'); },
+    runBack: () => { if (saved.last) { click('open'); fx.clear(); session.restore(saved.last); } }, watchRun: () => { click('open'); capture('replay', shot).then(watch).catch(() => toast('The recording could not be read')); },
     sites: () => openSheet('sites'), settings: () => openSheet('settings'), close: () => { click(); closeSheet(); }, rebuild: () => { click('open'); rebuild(); }, load: () => setLoad(!S.load), tips: () => setTips(!S.tips), boom: () => { if (hud.classList.contains('picking')) DO.picker(); c4.detonate(); },
     pause: () => setTime(S.time ? 0 : S.speedV || .6), speed: () => setTime(SPEEDS[(SPEEDS.indexOf(S.speedV || .6) + 1) % SPEEDS.length]), mini: () => { autoMini = false; click('toggle'); setMini(!hud.classList.contains('mini')); }, picker: () => { const b = hud.classList.toggle('picking'); $('.bub', hud).setAttribute('aria-expanded', b); if (!b) c4.shut(); click(b ? 'open' : 'click'); placeNotch(); },
     undo: () => c4.undo(), phases: () => c4.togglePhases(), retag: () => c4.setMode('group'), strip: () => c4.setMode('remove'), editDone: () => c4.setMode('place'), clearG: () => c4.clear(S.g), shake: () => shake(!shaking), drain: () => { send({ c: 'waterClear' }); audio.ui('drain'); click(); }, unhook: () => { send({ c: 'winchOff' }); winch = pull = null; click(); },
@@ -274,19 +327,23 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   };
   hud.addEventListener('click', e => {
     const b = e.target.closest('button,[data-do]'); if (!b || b.disabled) return; const d = b.dataset;
+    if (d.pl) { playerDo(d.pl); return; } if (saved && (d.sv || d.tab)) { saved.click(d, b); return; }
     if (d.do) DO[d.do](); else if (c4.click(d, b)) return; else if (d.tool) setTool(d.tool); else if (d.site) { click('open'); goSite(d.site); }
     else if (d.q) { S.quality = d.q; applyQuality(); click('toggle'); for (const x of hud.querySelectorAll('[data-q]')) { x.classList.toggle('on', x.dataset.q === d.q); x.setAttribute('aria-checked', x.dataset.q === d.q); } }
     else if (d.smoke) { setSmoke(d.smoke); click('toggle'); }
     else if (d.set) { const v = !S[d.set]; if (d.set === 'tips') setTips(v); else { S[d.set] = v; store.set(d.set, v); if (d.set === 'sound') audio.setMuted(!v); click('toggle'); if (d.set === 'buzz') buzz(20); } b.setAttribute('aria-checked', v); }
   });
+  hud.addEventListener('change', e => { if (saved && e.target.dataset.name) saved.rename(e.target); });
+  hud.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.name) e.target.blur(); });
   const smokeText = () => S.smoke === 'classic' ? 'Light on the phone.' : 'Real depth and shadows. Heavier.';
   function setSmoke(v) { // the renderer may hand it back if this device cannot hold it
     S.smoke = v; store.set('smoke', v); if (fx.setSmoke) fx.setSmoke(v, () => { setSmoke('classic'); toast('Volumetric smoke is too heavy here. Back to Classic.'); });
-    for (const x of hud.querySelectorAll('[data-smoke]')) { x.classList.toggle('on', x.dataset.smoke === v); x.setAttribute('aria-checked', x.dataset.smoke === v); } const t = $('.sm-t', hud); if (t) t.textContent = smokeText();
+    for (const x of hud.querySelectorAll('[data-smoke]')) { x.classList.toggle('on', x.dataset.smoke === v); x.setAttribute('aria-checked', x.dataset.smoke === v); } const t = $('.sm-t', hud); if (t) t.textContent = smokeText(); for (const x of hud.querySelectorAll('.smoke-b')) { x.classList.toggle('on', v !== 'classic'); x.setAttribute('aria-pressed', v !== 'classic'); }
   }
   function applyQuality() { world.setQuality(S.quality); fx.setQuality(S.quality); send({ c: 'quality', quality: S.quality }); }
   addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'Escape') return closeSheet(); if (title.active || !el.sheet.hidden) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'Escape') { back(); return; } if (title.active || !el.sheet.hidden) return;
+    if (watching()) { if (e.key === ' ' && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); playerDo('play'); } else if (e.key === 'l') setLoad(!S.load); else near.key(e.key.toLowerCase(), true); return; }
     const k = e.key.toLowerCase(); if (near.key(k, true)) return; if (k >= '0' && k <= '9') setTool(TOOLS[(+k + 9) % 10].id); else if (k === '-') setTool('wave'); else if (k === 'h') DO.mini(); else if (k === 'z') c4.undo(); else if (k === 'l') setLoad(!S.load); else if (k === 't') setTips(!S.tips); else if (k === 'r') DO.rebuild(); else if (k === 'enter' && !(e.target.closest && e.target.closest('button'))) c4.detonate(); else if (k === ' ' && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); DO.pause(); }
   });
   addEventListener('keyup', e => near.key(e.key.toLowerCase(), false));
@@ -296,15 +353,16 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   let lastNow = 0, lastTop = 0, topV = 0;
   function update(stats, dt) {
     const now = performance.now(); if (lastNow) dt = Math.min(.5, Math.max(dt, (now - lastNow) / 1000)); lastNow = now; // true time, whatever the frame rate
-    clock += dt; if (run.on && !run.down && S.time > 0) run.t += dt; input.update(dt);
+    clock += dt; if (run.on && !run.down && S.time > 0 && !watching()) run.t += dt; input.update(dt);
     if (audio.setView) audio.setView(world.three.camera);
     if (stats) {
+      if (stats.tape) lastN = stats.tape.n;
       wreckNow = stats.wreck || null; quakeNow = stats.quake || null; water = stats.water && stats.water.bucket + stats.water.moving + stats.water.pooled > .5 ? stats.water : null; if (stats.winch) { winch = stats.winch; hookT = 0; } else if ((hookT -= dt) <= 0) winch = null; strain = clamp(stats.strain || 0, 0, 1); pieces = stats.chunks || pieces; if (stats.bodies > 1 && stats.rubble) pieces = Math.max(stats.chunks || 0, stats.rubble);
       if (stats.standing != null) lastStand = stats.standing;
     }
     if (wt) { const k = Math.exp(-dt * 9); if (Math.abs(grab[0]) + Math.abs(grab[1]) > .6) { grab[0] *= k; grab[1] *= k; wreckDirty = true; } if (wreckDirty || (held += dt) > .06) { wreckDirty = false; held = 0; sendTarget(); } }
     if (pull && (pullT += dt) > .045) { pullT = 0; sendPull(); } if (burn && (burnT += dt) >= .048) { burnT = 0; sendBurn(); }
-    if (toastT > 0 && (toastT -= dt) <= 0) el.toast.hidden = true; c4.update(dt, stats); near.update(dt); peek(dt); if (fx.setQuake) fx.setQuake(shaking ? quakeNow : null, S.amp); if (hud.classList.contains('mini')) el.sbar.style.transform = `scaleX(${shownStrain.toFixed(3)})`;
+    if (toastT > 0 && (toastT -= dt) <= 0) el.toast.hidden = true; c4.update(dt, stats); near.update(dt); if (player) player.update(dt, stats); if (shotT > 0 && !watching() && (shotT -= dt) <= 0) shot = snapshot() || shot; peek(dt); if (fx.setQuake) fx.setQuake(shaking ? quakeNow : null, S.amp); if (hud.classList.contains('mini')) el.sbar.style.transform = `scaleX(${shownStrain.toFixed(3)})`;
     if (ballAgain > 0 && el.busy.hidden && (ballAgain -= dt) <= 0) showBall();
     // the needle climbs with weight behind it, and trembles harder the closer things are to letting go
     const goal = run.down ? 0 : strain; shownStrain += (goal - shownStrain) * Math.min(1, dt * (goal > shownStrain ? 5 : 1.6));
@@ -319,7 +377,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
       if (inTool('winch')) { const t = winch ? winch.t || 0 : 0; el.unhook.disabled = !winch; el.wtx.textContent = !winch ? 'Tap the building to hook the cable, then drag to pull.' : pull ? (t > .7 ? 'Cable is singing. Keep pulling.' : 'Pulling') : 'Hooked. Drag to pull.'; }
       if (inTool('wave')) paintWater();
       if (inTool('quake')) { const n = quakeNow && quakeNow.nat; el.nat.hidden = !n; if (n) { const v = clamp(Math.log(n / .3) / Math.log(HZ), 0, 1), hit = Math.abs(v - S.freq) < .05; el.nat.style.setProperty('--v', v); el.nat.classList.toggle('hit', hit); } }
-      if (S.tips && clock > tipsAt && !run.down) { tipsAt = clock + 2; send({ c: 'tips' }); }
+      if (S.tips && clock > tipsAt && !run.down && !watching()) { tipsAt = clock + 2; send({ c: 'tips' }); }
     }
     if (banT > 0 && (banT -= dt) <= 0) { const s = el.banner.firstElementChild; if (s) s.classList.add('out'); }
     // hold the card back while anything tall is still coming down
@@ -338,7 +396,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
       case 'tips': setTipList(ev.list); break;
       case 'blast': buzz(40); break;
       case 'miss': if (S.tool !== 'hammer' && S.tool !== 'cannon' && !burn) click('deny'); break;
-      case 'down': if (!run.down && !title.active) { run.down = clock; run.on = false; downT = 2.6; el.banner.innerHTML = ''; paintTip(); } break; // let the dust have its moment first
+      case 'down': if (watching()) break; if (!run.down && !title.active) { run.down = clock; run.on = false; downT = 2.6; el.banner.innerHTML = ''; paintTip(); } break; // let the dust have its moment first
       case 'error': el.result.innerHTML = `<h2>Site closed</h2><p>${ev.message || 'Something went wrong.'}</p><div><button class="btn hotb" type="button" data-do="rebuild">Try again</button></div>`; el.result.hidden = false; break;
     }
   }

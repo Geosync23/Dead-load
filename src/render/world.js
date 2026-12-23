@@ -126,6 +126,7 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
     /** close-up view (CONTRACT2 section 5) */
     closeTo: (p, n) => rig.closeTo(p, n), move: (f, r, u) => rig.move(f, r, u), get closeness() { return rig.closeness; },
     setQuake(a) { rig.setQuake(a); },
+    getPose: () => rig.getPose(), setPose(p) { rig.setPose(p); },
     ray(x, y) { const o = camera.position, v = new THREE.Vector3(x, y, 0.5).unproject(camera).sub(o).normalize(); return { o: [o.x, o.y, o.z], d: [v.x, v.y, v.z] }; },
     slotPoint(cid, p) { const c = chunks.chunks, i = cid * 8; return slotTransform(chunks.bodies, c[i] | 0, p[0] + c[i + 4], p[1] + c[i + 5], p[2] + c[i + 6], [0, 0, 0]); },
     paneInfo: id => glass.info(id),

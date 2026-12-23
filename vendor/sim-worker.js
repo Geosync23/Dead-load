@@ -1,4 +1,122 @@
 (() => {
+  // src/sim/detmath.js
+  var M = Math;
+  var PI2 = 1.5707963267948966;
+  var P1 = 1.5707963267341256;
+  var P1T = 6077100506506192e-26;
+  var ks = (x2) => {
+    const z2 = x2 * x2;
+    return x2 + x2 * z2 * (-0.16666666666666632 + z2 * (0.00833333333332249 + z2 * (-1984126982985795e-19 + z2 * (27557313707070068e-22 + z2 * (-25050760253406863e-24 + z2 * 158969099521155e-24)))));
+  };
+  var kc = (x2) => {
+    const z2 = x2 * x2;
+    return 1 - 0.5 * z2 + z2 * z2 * (0.0416666666666666 + z2 * (-0.001388888888887411 + z2 * (2480158728947673e-20 + z2 * (-27557314351390663e-23 + z2 * (2087572321298175e-24 + z2 * -11359647557788195e-27)))));
+  };
+  var red = (x2) => {
+    const n2 = M.round(x2 / PI2);
+    return [x2 - n2 * P1 - n2 * P1T, (n2 % 4 + 4) % 4];
+  };
+  var sin = (x2) => {
+    const [r2, q2] = red(x2);
+    return q2 === 0 ? ks(r2) : q2 === 1 ? kc(r2) : q2 === 2 ? -ks(r2) : -kc(r2);
+  };
+  var cos = (x2) => {
+    const [r2, q2] = red(x2);
+    return q2 === 0 ? kc(r2) : q2 === 1 ? -ks(r2) : q2 === 2 ? -kc(r2) : ks(r2);
+  };
+  var f = new Float64Array(1);
+  var u = new Uint32Array(f.buffer);
+  var LN2 = 0.6931471805599453;
+  var exp = (x2) => {
+    if (x2 < -740) return 0;
+    if (x2 > 709) return Infinity;
+    const n2 = M.round(x2 / LN2), r2 = x2 - n2 * 0.6931471803691238 - n2 * 19082149292705877e-26;
+    let s2 = 1, t2 = 1;
+    for (let i2 = 1; i2 < 14; i2++) {
+      t2 *= r2 / i2;
+      s2 += t2;
+    }
+    if (n2 < -1020) {
+      f[0] = 0;
+      u[1] = n2 + 60 + 1023 << 20;
+      return s2 * f[0] * 8673617379884035e-34;
+    }
+    f[0] = 0;
+    u[1] = n2 + 1023 << 20;
+    return s2 * f[0];
+  };
+  var log = (x2) => {
+    if (!(x2 > 0)) return x2 === 0 ? -Infinity : NaN;
+    let e2 = 0;
+    if (x2 < 23e-309) {
+      x2 *= 18014398509481984;
+      e2 = -54;
+    }
+    f[0] = x2;
+    e2 += (u[1] >>> 20) - 1023;
+    u[1] = u[1] & 1048575 | 1072693248;
+    let m2 = f[0];
+    if (m2 > 1.4142135623730951) {
+      m2 /= 2;
+      e2++;
+    }
+    const s2 = (m2 - 1) / (m2 + 1), z2 = s2 * s2;
+    let t2 = s2, r2 = 0;
+    for (let i2 = 1; i2 < 24; i2 += 2) {
+      r2 += t2 / i2;
+      t2 *= z2;
+    }
+    return 2 * r2 + e2 * LN2;
+  };
+  var pow = (x2, y2) => {
+    if (y2 === 0) return 1;
+    if (x2 === 0) return y2 > 0 ? 0 : Infinity;
+    if (y2 === M.floor(y2) && y2 < 65 && y2 > -65) {
+      let n2 = y2 < 0 ? -y2 : y2, b2 = x2, r2 = 1;
+      while (n2) {
+        if (n2 & 1) r2 *= b2;
+        b2 *= b2;
+        n2 >>= 1;
+      }
+      return y2 < 0 ? 1 / r2 : r2;
+    }
+    return x2 < 0 ? NaN : exp(y2 * log(x2));
+  };
+  var cbrt = (x2) => {
+    if (x2 === 0 || x2 !== x2) return x2;
+    const a2 = x2 < 0 ? -x2 : x2;
+    let t2 = exp(log(a2) / 3);
+    t2 -= (t2 * t2 * t2 - a2) / (3 * t2 * t2);
+    return x2 < 0 ? -t2 : t2;
+  };
+  var at = (x2) => {
+    let k2 = 0;
+    if (x2 > 2.414213562373095) {
+      k2 = PI2;
+      x2 = -1 / x2;
+    } else if (x2 > 0.4142135623730951) {
+      k2 = PI2 / 2;
+      x2 = (x2 - 1) / (x2 + 1);
+    }
+    const z2 = x2 * x2;
+    let s2 = 0;
+    for (let i2 = 43; i2 > 0; i2 -= 2) s2 = 1 / i2 - z2 * s2;
+    return k2 + x2 * s2;
+  };
+  var atan2 = (y2, x2) => {
+    if (x2 === 0 && y2 === 0) return 0;
+    const a2 = x2 === 0 ? PI2 : at(M.abs(y2 / x2)), r2 = x2 < 0 ? 3.141592653589793 - a2 : a2;
+    return y2 < 0 ? -r2 : r2;
+  };
+  var hypot = (a2 = 0, b2 = 0, c2 = 0, ...d2) => {
+    let s2 = a2 * a2 + b2 * b2 + c2 * c2;
+    for (let i2 = 0; i2 < d2.length; i2++) s2 += d2[i2] * d2[i2];
+    return M.sqrt(s2);
+  };
+  var native = { sin: M.sin, cos: M.cos, exp: M.exp, pow: M.pow, cbrt: M.cbrt, atan2: M.atan2, hypot: M.hypot, log: M.log };
+  var exact = { sin, cos, exp, pow, cbrt, atan2, hypot, log };
+  Object.assign(Math, exact);
+
   // vendor/rapier.js
   var A = class _A2 {
     static __wrap(I2) {
@@ -16,8 +134,8 @@
     castRayAndGetNormal(A2, I2, g2, Q3, B2, E2, D3, i2, w2, o2, S2, G4) {
       try {
         eA(A2, K), eA(I2, q), eA(g2, C), eA(Q3, b), eA(B2, b);
-        const M2 = QI.rawbroadphase_castRayAndGetNormal(this.__wbg_ptr, A2.__wbg_ptr, I2.__wbg_ptr, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2, D3, i2, zA(w2) ? Number.MAX_SAFE_INTEGER : w2 >>> 0, !zA(o2), zA(o2) ? 0 : o2, !zA(S2), zA(S2) ? 0 : S2, tA(G4));
-        return 0 === M2 ? void 0 : H.__wrap(M2);
+        const M3 = QI.rawbroadphase_castRayAndGetNormal(this.__wbg_ptr, A2.__wbg_ptr, I2.__wbg_ptr, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2, D3, i2, zA(w2) ? Number.MAX_SAFE_INTEGER : w2 >>> 0, !zA(o2), zA(o2) ? 0 : o2, !zA(S2), zA(S2) ? 0 : S2, tA(G4));
+        return 0 === M3 ? void 0 : H.__wrap(M3);
       } finally {
         vA[AI++] = void 0;
       }
@@ -25,16 +143,16 @@
     castRay(A2, I2, g2, Q3, B2, E2, D3, i2, w2, o2, S2, G4) {
       try {
         eA(A2, K), eA(I2, q), eA(g2, C), eA(Q3, b), eA(B2, b);
-        const M2 = QI.rawbroadphase_castRay(this.__wbg_ptr, A2.__wbg_ptr, I2.__wbg_ptr, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2, D3, i2, zA(w2) ? Number.MAX_SAFE_INTEGER : w2 >>> 0, !zA(o2), zA(o2) ? 0 : o2, !zA(S2), zA(S2) ? 0 : S2, tA(G4));
-        return 0 === M2 ? void 0 : a.__wrap(M2);
+        const M3 = QI.rawbroadphase_castRay(this.__wbg_ptr, A2.__wbg_ptr, I2.__wbg_ptr, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2, D3, i2, zA(w2) ? Number.MAX_SAFE_INTEGER : w2 >>> 0, !zA(o2), zA(o2) ? 0 : o2, !zA(S2), zA(S2) ? 0 : S2, tA(G4));
+        return 0 === M3 ? void 0 : a.__wrap(M3);
       } finally {
         vA[AI++] = void 0;
       }
     }
-    castShape(A2, I2, g2, B2, E2, D3, i2, w2, o2, S2, G4, M2, F2, N3, h2) {
+    castShape(A2, I2, g2, B2, E2, D3, i2, w2, o2, S2, G4, M3, F2, N3, h2) {
       try {
         eA(A2, K), eA(I2, q), eA(g2, C), eA(B2, b), eA(E2, e), eA(D3, b), eA(i2, P);
-        const y2 = QI.rawbroadphase_castShape(this.__wbg_ptr, A2.__wbg_ptr, I2.__wbg_ptr, g2.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2, o2, S2, G4, zA(M2) ? Number.MAX_SAFE_INTEGER : M2 >>> 0, !zA(F2), zA(F2) ? 0 : F2, !zA(N3), zA(N3) ? 0 : N3, tA(h2));
+        const y2 = QI.rawbroadphase_castShape(this.__wbg_ptr, A2.__wbg_ptr, I2.__wbg_ptr, g2.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2, o2, S2, G4, zA(M3) ? Number.MAX_SAFE_INTEGER : M3 >>> 0, !zA(F2), zA(F2) ? 0 : F2, !zA(N3), zA(N3) ? 0 : N3, tA(h2));
         return 0 === y2 ? void 0 : Q.__wrap(y2);
       } finally {
         vA[AI++] = void 0;
@@ -51,8 +169,8 @@
       try {
         const F2 = QI.__wbindgen_add_to_stack_pointer(-16);
         eA(A2, K), eA(I2, q), eA(g2, C), eA(Q3, b), eA(B2, e), eA(E2, P), QI.rawbroadphase_intersectionWithShape(F2, this.__wbg_ptr, A2.__wbg_ptr, I2.__wbg_ptr, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3, zA(i2) ? Number.MAX_SAFE_INTEGER : i2 >>> 0, !zA(w2), zA(w2) ? 0 : w2, !zA(o2), zA(o2) ? 0 : o2, tA(S2));
-        var G4 = OA().getInt32(F2 + 0, true), M2 = OA().getFloat64(F2 + 8, true);
-        return 0 === G4 ? void 0 : M2;
+        var G4 = OA().getInt32(F2 + 0, true), M3 = OA().getFloat64(F2 + 8, true);
+        return 0 === G4 ? void 0 : M3;
       } finally {
         QI.__wbindgen_add_to_stack_pointer(16), vA[AI++] = void 0;
       }
@@ -64,9 +182,9 @@
         vA[AI++] = void 0, vA[AI++] = void 0;
       }
     }
-    intersectionsWithRay(A2, I2, g2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M2) {
+    intersectionsWithRay(A2, I2, g2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M3) {
       try {
-        eA(A2, K), eA(I2, q), eA(g2, C), eA(Q3, b), eA(B2, b), QI.rawbroadphase_intersectionsWithRay(this.__wbg_ptr, A2.__wbg_ptr, I2.__wbg_ptr, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2, D3, tA(i2), w2, zA(o2) ? Number.MAX_SAFE_INTEGER : o2 >>> 0, !zA(S2), zA(S2) ? 0 : S2, !zA(G4), zA(G4) ? 0 : G4, tA(M2));
+        eA(A2, K), eA(I2, q), eA(g2, C), eA(Q3, b), eA(B2, b), QI.rawbroadphase_intersectionsWithRay(this.__wbg_ptr, A2.__wbg_ptr, I2.__wbg_ptr, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2, D3, tA(i2), w2, zA(o2) ? Number.MAX_SAFE_INTEGER : o2 >>> 0, !zA(S2), zA(S2) ? 0 : S2, !zA(G4), zA(G4) ? 0 : G4, tA(M3));
       } finally {
         vA[AI++] = void 0, vA[AI++] = void 0;
       }
@@ -219,7 +337,7 @@
     coCastShape(A2, I2, g2, C2, Q3, B2, E2, D3, i2) {
       eA(I2, b), eA(g2, P), eA(C2, b), eA(Q3, e), eA(B2, b);
       const w2 = QI.rawcolliderset_coCastShape(this.__wbg_ptr, A2, I2.__wbg_ptr, g2.__wbg_ptr, C2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2, D3, i2);
-      return 0 === w2 ? void 0 : f.__wrap(w2);
+      return 0 === w2 ? void 0 : f2.__wrap(w2);
     }
     coCollisionGroups(A2) {
       return QI.rawcolliderset_coCollisionGroups(this.__wbg_ptr, A2) >>> 0;
@@ -536,24 +654,24 @@
     contains(A2) {
       return 0 !== QI.rawcolliderset_contains(this.__wbg_ptr, A2);
     }
-    createCollider(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M2, F2, N3, h2, y2, s2, k2, U2, K2, R2, J2, Y2) {
+    createCollider(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M3, F2, N3, h2, y2, s2, k2, U2, K2, R2, J2, Y2) {
       try {
         const H2 = QI.__wbindgen_add_to_stack_pointer(-16);
-        eA(I2, P), eA(g2, b), eA(C2, e), eA(E2, b), eA(D3, b), eA(i2, e), eA(Y2, q), QI.rawcolliderset_createCollider(H2, this.__wbg_ptr, A2, I2.__wbg_ptr, g2.__wbg_ptr, C2.__wbg_ptr, Q3, B2, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2, o2, S2, G4, M2, F2, N3, h2, y2, s2, k2, U2, K2, R2, J2, Y2.__wbg_ptr);
+        eA(I2, P), eA(g2, b), eA(C2, e), eA(E2, b), eA(D3, b), eA(i2, e), eA(Y2, q), QI.rawcolliderset_createCollider(H2, this.__wbg_ptr, A2, I2.__wbg_ptr, g2.__wbg_ptr, C2.__wbg_ptr, Q3, B2, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2, o2, S2, G4, M3, F2, N3, h2, y2, s2, k2, U2, K2, R2, J2, Y2.__wbg_ptr);
         var L2 = OA().getInt32(H2 + 0, true), a2 = OA().getFloat64(H2 + 8, true);
         return 0 === L2 ? void 0 : a2;
       } finally {
         QI.__wbindgen_add_to_stack_pointer(16);
       }
     }
-    createDeformableCollider(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M2, F2, N3, h2, y2, s2, k2, U2, K2, R2, J2, Y2, L2, a2, H2, c2) {
+    createDeformableCollider(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M3, F2, N3, h2, y2, s2, k2, U2, K2, R2, J2, Y2, L2, a2, H2, c2) {
       try {
         const l2 = QI.__wbindgen_add_to_stack_pointer(-16);
         eA(I2, P), eA(g2, b), eA(C2, e), eA(E2, b), eA(D3, b), eA(i2, e);
         const r2 = _A(J2, QI.__wbindgen_export3), d2 = BI;
-        eA(H2, q), eA(c2, T), QI.rawcolliderset_createDeformableCollider(l2, this.__wbg_ptr, A2, I2.__wbg_ptr, g2.__wbg_ptr, C2.__wbg_ptr, Q3, B2, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2, o2, S2, G4, M2, F2, N3, h2, y2, s2, k2, U2, K2, R2, r2, d2, Y2, L2, a2, H2.__wbg_ptr, c2.__wbg_ptr);
-        var t2 = OA().getInt32(l2 + 0, true), f2 = OA().getFloat64(l2 + 8, true);
-        return 0 === t2 ? void 0 : f2;
+        eA(H2, q), eA(c2, T), QI.rawcolliderset_createDeformableCollider(l2, this.__wbg_ptr, A2, I2.__wbg_ptr, g2.__wbg_ptr, C2.__wbg_ptr, Q3, B2, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2, o2, S2, G4, M3, F2, N3, h2, y2, s2, k2, U2, K2, R2, r2, d2, Y2, L2, a2, H2.__wbg_ptr, c2.__wbg_ptr);
+        var t2 = OA().getInt32(l2 + 0, true), f3 = OA().getFloat64(l2 + 8, true);
+        return 0 === t2 ? void 0 : f3;
       } finally {
         QI.__wbindgen_add_to_stack_pointer(16);
       }
@@ -753,11 +871,11 @@
   var D = class _D {
     static __wrap(A2) {
       const I2 = Object.create(_D.prototype);
-      return I2.__wbg_ptr = A2, u.register(I2, I2.__wbg_ptr, I2), I2;
+      return I2.__wbg_ptr = A2, u2.register(I2, I2.__wbg_ptr, I2), I2;
     }
     __destroy_into_raw() {
       const A2 = this.__wbg_ptr;
-      return this.__wbg_ptr = 0, u.unregister(this), A2;
+      return this.__wbg_ptr = 0, u2.unregister(this), A2;
     }
     free() {
       const A2 = this.__destroy_into_raw();
@@ -1157,7 +1275,7 @@
     }
   };
   Symbol.dispose && (G.prototype[Symbol.dispose] = G.prototype.free), Object.freeze({ Vertex: 0, 0: "Vertex", Edge: 1, 1: "Edge", Face: 2, 2: "Face", Unknown: 3, 3: "Unknown" });
-  var M = class _M {
+  var M2 = class _M {
     static __wrap(A2) {
       const I2 = Object.create(_M.prototype);
       return I2.__wbg_ptr = A2, gA.register(I2, I2.__wbg_ptr, I2), I2;
@@ -1211,7 +1329,7 @@
       return _M.__wrap(B2);
     }
   };
-  Symbol.dispose && (M.prototype[Symbol.dispose] = M.prototype.free);
+  Symbol.dispose && (M2.prototype[Symbol.dispose] = M2.prototype.free);
   var F = class _F {
     static __wrap(A2) {
       const I2 = Object.create(_F.prototype);
@@ -1229,7 +1347,7 @@
       return 0 !== QI.rawimpulsejointset_contains(this.__wbg_ptr, A2);
     }
     createJoint(A2, I2, g2, C2) {
-      eA(A2, M);
+      eA(A2, M2);
       return QI.rawimpulsejointset_createJoint(this.__wbg_ptr, A2.__wbg_ptr, I2, g2, C2);
     }
     forEachJointAttachedToRigidBody(A2, I2) {
@@ -1508,9 +1626,9 @@
       const A2 = QI.rawkinematiccharactercontroller_autostepMinWidth(this.__wbg_ptr);
       return A2 === Number.MAX_SAFE_INTEGER ? void 0 : A2;
     }
-    computeColliderMovement(I2, g2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M2) {
+    computeColliderMovement(I2, g2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M3) {
       try {
-        eA(g2, A), eA(Q3, K), eA(B2, q), eA(E2, C), eA(i2, b), QI.rawkinematiccharactercontroller_computeColliderMovement(this.__wbg_ptr, I2, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3, i2.__wbg_ptr, w2, zA(o2) ? Number.MAX_SAFE_INTEGER : Math.fround(o2), S2, zA(G4) ? Number.MAX_SAFE_INTEGER : G4 >>> 0, tA(M2));
+        eA(g2, A), eA(Q3, K), eA(B2, q), eA(E2, C), eA(i2, b), QI.rawkinematiccharactercontroller_computeColliderMovement(this.__wbg_ptr, I2, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3, i2.__wbg_ptr, w2, zA(o2) ? Number.MAX_SAFE_INTEGER : Math.fround(o2), S2, zA(G4) ? Number.MAX_SAFE_INTEGER : G4 >>> 0, tA(M3));
       } finally {
         vA[AI++] = void 0;
       }
@@ -1611,7 +1729,7 @@
       return 0 !== QI.rawmultibodyjointset_contains(this.__wbg_ptr, A2);
     }
     createJoint(A2, I2, g2, C2) {
-      eA(A2, M);
+      eA(A2, M2);
       return QI.rawmultibodyjointset_createJoint(this.__wbg_ptr, A2.__wbg_ptr, I2, g2, C2);
     }
     forEachJointAttachedToRigidBody(A2, I2) {
@@ -1722,11 +1840,11 @@
     set_profiler_enabled(A2) {
       QI.rawphysicspipeline_set_profiler_enabled(this.__wbg_ptr, A2);
     }
-    stepWithEvents(g2, Q3, B2, E2, D3, i2, w2, o2, S2, M2, y2, s2, k2, R2, J2) {
-      eA(g2, b), eA(Q3, N), eA(B2, h), eA(E2, A), eA(D3, K), eA(i2, q), eA(w2, C), eA(o2, T), eA(S2, F), eA(M2, U), eA(y2, I), eA(s2, G), QI.rawphysicspipeline_stepWithEvents(this.__wbg_ptr, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2.__wbg_ptr, o2.__wbg_ptr, S2.__wbg_ptr, M2.__wbg_ptr, y2.__wbg_ptr, s2.__wbg_ptr, qA(k2), qA(R2), qA(J2));
+    stepWithEvents(g2, Q3, B2, E2, D3, i2, w2, o2, S2, M3, y2, s2, k2, R2, J2) {
+      eA(g2, b), eA(Q3, N), eA(B2, h), eA(E2, A), eA(D3, K), eA(i2, q), eA(w2, C), eA(o2, T), eA(S2, F), eA(M3, U), eA(y2, I), eA(s2, G), QI.rawphysicspipeline_stepWithEvents(this.__wbg_ptr, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2.__wbg_ptr, o2.__wbg_ptr, S2.__wbg_ptr, M3.__wbg_ptr, y2.__wbg_ptr, s2.__wbg_ptr, qA(k2), qA(R2), qA(J2));
     }
-    step(g2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M2) {
-      eA(g2, b), eA(Q3, N), eA(B2, h), eA(E2, A), eA(D3, K), eA(i2, q), eA(w2, C), eA(o2, T), eA(S2, F), eA(G4, U), eA(M2, I), QI.rawphysicspipeline_step(this.__wbg_ptr, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2.__wbg_ptr, o2.__wbg_ptr, S2.__wbg_ptr, G4.__wbg_ptr, M2.__wbg_ptr);
+    step(g2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M3) {
+      eA(g2, b), eA(Q3, N), eA(B2, h), eA(E2, A), eA(D3, K), eA(i2, q), eA(w2, C), eA(o2, T), eA(S2, F), eA(G4, U), eA(M3, I), QI.rawphysicspipeline_step(this.__wbg_ptr, g2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2.__wbg_ptr, o2.__wbg_ptr, S2.__wbg_ptr, G4.__wbg_ptr, M3.__wbg_ptr);
     }
     timing_broad_phase() {
       return QI.rawphysicspipeline_timing_broad_phase(this.__wbg_ptr);
@@ -1992,9 +2110,9 @@
     contains(A2) {
       return 0 !== QI.rawrigidbodyset_contains(this.__wbg_ptr, A2);
     }
-    createRigidBody(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M2, F2, N3, h2, y2, s2, k2, U2, K2, R2, J2, Y2, L2, a2) {
+    createRigidBody(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M3, F2, N3, h2, y2, s2, k2, U2, K2, R2, J2, Y2, L2, a2) {
       eA(I2, b), eA(g2, e), eA(E2, b), eA(D3, b), eA(i2, b), eA(w2, b), eA(o2, e);
-      return QI.rawrigidbodyset_createRigidBody(this.__wbg_ptr, A2, I2.__wbg_ptr, g2.__wbg_ptr, C2, Q3, B2, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2.__wbg_ptr, o2.__wbg_ptr, S2, G4, M2, F2, N3, h2, y2, s2, k2, U2, K2, R2, J2, Y2, L2, a2);
+      return QI.rawrigidbodyset_createRigidBody(this.__wbg_ptr, A2, I2.__wbg_ptr, g2.__wbg_ptr, C2, Q3, B2, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr, w2.__wbg_ptr, o2.__wbg_ptr, S2, G4, M3, F2, N3, h2, y2, s2, k2, U2, K2, R2, J2, Y2, L2, a2);
     }
     forEachRigidBodyHandle(A2) {
       try {
@@ -2410,7 +2528,7 @@
     castShape(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2) {
       eA(A2, b), eA(I2, e), eA(g2, b), eA(C2, _P), eA(Q3, b), eA(B2, e), eA(E2, b);
       const o2 = QI.rawshape_castShape(this.__wbg_ptr, A2.__wbg_ptr, I2.__wbg_ptr, g2.__wbg_ptr, C2.__wbg_ptr, Q3.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3, i2, w2);
-      return 0 === o2 ? void 0 : f.__wrap(o2);
+      return 0 === o2 ? void 0 : f2.__wrap(o2);
     }
     compoundFlags() {
       const A2 = QI.rawshape_compoundFlags(this.__wbg_ptr);
@@ -2657,7 +2775,7 @@
     }
   };
   Symbol.dispose && (P.prototype[Symbol.dispose] = P.prototype.free);
-  var f = class _f {
+  var f2 = class _f {
     static __wrap(A2) {
       const I2 = Object.create(_f.prototype);
       return I2.__wbg_ptr = A2, UA.register(I2, I2.__wbg_ptr, I2), I2;
@@ -2678,7 +2796,7 @@
       }
     }
   };
-  Symbol.dispose && (f.prototype[Symbol.dispose] = f.prototype.free);
+  Symbol.dispose && (f2.prototype[Symbol.dispose] = f2.prototype.free);
   var l = class _l {
     static __wrap(A2) {
       const I2 = Object.create(_l.prototype);
@@ -3565,8 +3683,8 @@
     tear(A2, I2, g2, Q3, B2, E2, D3, i2) {
       const w2 = _A(I2, QI.__wbindgen_export3), o2 = BI, S2 = _A(g2, QI.__wbindgen_export3), G4 = BI;
       eA(Q3, h), eA(B2, q), eA(E2, C), eA(D3, F), eA(i2, U);
-      const M2 = QI.rawsoftbodyset_tear(this.__wbg_ptr, A2, w2, o2, S2, G4, Q3.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr);
-      return 0 === M2 ? void 0 : n.__wrap(M2);
+      const M3 = QI.rawsoftbodyset_tear(this.__wbg_ptr, A2, w2, o2, S2, G4, Q3.__wbg_ptr, B2.__wbg_ptr, E2.__wbg_ptr, D3.__wbg_ptr, i2.__wbg_ptr);
+      return 0 === M3 ? void 0 : n.__wrap(M3);
     }
     wakeUp(A2, I2, g2) {
       eA(I2, q), QI.rawsoftbodyset_wakeUp(this.__wbg_ptr, A2, I2.__wbg_ptr, g2);
@@ -4051,7 +4169,7 @@
   var v = "undefined" == typeof FinalizationRegistry ? { register: () => {
   }, unregister: () => {
   } } : new FinalizationRegistry(((A2) => QI.__wbg_rawcontactmanifold_free(A2, 1)));
-  var u = "undefined" == typeof FinalizationRegistry ? { register: () => {
+  var u2 = "undefined" == typeof FinalizationRegistry ? { register: () => {
   }, unregister: () => {
   } } : new FinalizationRegistry(((A2) => QI.__wbg_rawcontactpair_free(A2, 1)));
   var z = "undefined" == typeof FinalizationRegistry ? { register: () => {
@@ -4974,20 +5092,20 @@
       this.raw && this.raw.free(), this.raw = void 0;
     }
     castRay(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2) {
-      let S2 = wI.intoRaw(C2.origin), G4 = wI.intoRaw(C2.dir), M2 = VI.fromRaw(g2, this.raw.castRay(A2.raw, I2.raw, g2.raw, S2, G4, Q3, B2, E2, D3, i2, w2, o2));
-      return S2.free(), G4.free(), M2;
+      let S2 = wI.intoRaw(C2.origin), G4 = wI.intoRaw(C2.dir), M3 = VI.fromRaw(g2, this.raw.castRay(A2.raw, I2.raw, g2.raw, S2, G4, Q3, B2, E2, D3, i2, w2, o2));
+      return S2.free(), G4.free(), M3;
     }
     castRayAndGetNormal(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2) {
-      let G4 = wI.intoRaw(C2.origin), M2 = wI.intoRaw(C2.dir), F2 = mI.fromBuffer(g2, this.raw.castRayAndGetNormal(A2.raw, I2.raw, g2.raw, G4, M2, Q3, B2, E2, D3, i2, w2, o2), S2);
-      return G4.free(), M2.free(), F2;
+      let G4 = wI.intoRaw(C2.origin), M3 = wI.intoRaw(C2.dir), F2 = mI.fromBuffer(g2, this.raw.castRayAndGetNormal(A2.raw, I2.raw, g2.raw, G4, M3, Q3, B2, E2, D3, i2, w2, o2), S2);
+      return G4.free(), M3.free(), F2;
     }
     intersectionsWithRay(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2) {
-      let G4 = wI.intoRaw(C2.origin), M2 = wI.intoRaw(C2.dir);
-      this.raw.intersectionsWithRay(A2.raw, I2.raw, g2.raw, G4, M2, Q3, B2, ((A3) => E2(mI.fromBuffer(g2, A3))), D3, i2, w2, o2, S2), G4.free(), M2.free();
+      let G4 = wI.intoRaw(C2.origin), M3 = wI.intoRaw(C2.dir);
+      this.raw.intersectionsWithRay(A2.raw, I2.raw, g2.raw, G4, M3, Q3, B2, ((A3) => E2(mI.fromBuffer(g2, A3))), D3, i2, w2, o2, S2), G4.free(), M3.free();
     }
     intersectionWithShape(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2) {
-      let S2 = wI.intoRaw(C2), G4 = SI.intoRaw(Q3), M2 = B2.intoRaw(), F2 = this.raw.intersectionWithShape(A2.raw, I2.raw, g2.raw, S2, G4, M2, E2, D3, i2, w2, o2);
-      return S2.free(), G4.free(), M2.free(), F2;
+      let S2 = wI.intoRaw(C2), G4 = SI.intoRaw(Q3), M3 = B2.intoRaw(), F2 = this.raw.intersectionWithShape(A2.raw, I2.raw, g2.raw, S2, G4, M3, E2, D3, i2, w2, o2);
+      return S2.free(), G4.free(), M3.free(), F2;
     }
     projectPoint(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2) {
       let S2 = wI.intoRaw(C2), G4 = ZI.fromBuffer(g2, this.raw.projectPoint(A2.raw, I2.raw, g2.raw, S2, Q3, B2, E2, D3, i2, w2), o2);
@@ -5001,9 +5119,9 @@
       let o2 = wI.intoRaw(C2);
       this.raw.intersectionsWithPoint(A2.raw, I2.raw, g2.raw, o2, Q3, B2, E2, D3, i2, w2), o2.free();
     }
-    castShape(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M2, F2, N3) {
+    castShape(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M3, F2, N3) {
       let h2 = wI.intoRaw(C2), y2 = SI.intoRaw(Q3), s2 = wI.intoRaw(B2), k2 = E2.intoRaw();
-      const U2 = this.raw.castShape(A2.raw, I2.raw, g2.raw, h2, y2, s2, k2, D3, i2, w2, o2, S2, G4, M2, F2);
+      const U2 = this.raw.castShape(A2.raw, I2.raw, g2.raw, h2, y2, s2, k2, D3, i2, w2, o2, S2, G4, M3, F2);
       let K2 = null;
       if (U2) {
         const A3 = U2.colliderHandle();
@@ -5012,8 +5130,8 @@
       return h2.free(), y2.free(), s2.free(), k2.free(), K2;
     }
     intersectionsWithShape(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2) {
-      let G4 = wI.intoRaw(C2), M2 = SI.intoRaw(Q3), F2 = B2.intoRaw();
-      this.raw.intersectionsWithShape(A2.raw, I2.raw, g2.raw, G4, M2, F2, E2, D3, i2, w2, o2, S2), G4.free(), M2.free(), F2.free();
+      let G4 = wI.intoRaw(C2), M3 = SI.intoRaw(Q3), F2 = B2.intoRaw();
+      this.raw.intersectionsWithShape(A2.raw, I2.raw, g2.raw, G4, M3, F2, E2, D3, i2, w2, o2, S2), G4.free(), M3.free(), F2.free();
     }
     collidersWithAabbIntersectingAabb(A2, I2, g2, C2, Q3, B2) {
       let E2 = wI.intoRaw(C2), D3 = wI.intoRaw(Q3);
@@ -5156,8 +5274,8 @@
         case r.HeightField:
           const G4 = A2.coHeightfieldHeights(I2);
           A2.coHeightfieldScale(I2, DI);
-          const M2 = { x: DI[0], y: DI[1], z: DI[2] }, F2 = A2.coHeightfieldNRows(I2), N3 = A2.coHeightfieldNCols(I2), h2 = A2.coHeightFieldFlags(I2);
-          return new Ng(F2, N3, G4, M2, h2);
+          const M3 = { x: DI[0], y: DI[1], z: DI[2] }, F2 = A2.coHeightfieldNRows(I2), N3 = A2.coHeightfieldNCols(I2), h2 = A2.coHeightFieldFlags(I2);
+          return new Ng(F2, N3, G4, M3, h2);
         case r.ConvexPolyhedron:
           return Q3 = A2.coVertices(I2), B2 = A2.coIndices(I2), new Mg(Q3, B2);
         case r.RoundConvexPolyhedron:
@@ -5206,8 +5324,8 @@
             const S2 = A2.triMeshFlags();
             return new Gg(C2, Q3, S2);
           case r.HeightField:
-            const G4 = wI.fromRaw(A2.heightfieldScale()), M2 = A2.heightfieldHeights(), F2 = A2.heightfieldNRows(), N3 = A2.heightfieldNCols(), h2 = A2.heightFieldFlags();
-            return new Ng(F2, N3, M2, G4, h2);
+            const G4 = wI.fromRaw(A2.heightfieldScale()), M3 = A2.heightfieldHeights(), F2 = A2.heightfieldNRows(), N3 = A2.heightfieldNCols(), h2 = A2.heightFieldFlags();
+            return new Ng(F2, N3, M3, G4, h2);
           case r.ConvexPolyhedron: {
             const I3 = A2.convexMeshData();
             if (!I3) throw new Error("Failed to compute the convex hull of a convex polyhedron shape.");
@@ -5236,18 +5354,18 @@
       }
     }
     castShape(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2) {
-      let S2 = wI.intoRaw(A2), G4 = SI.intoRaw(I2), M2 = wI.intoRaw(g2), F2 = wI.intoRaw(Q3), N3 = SI.intoRaw(B2), h2 = wI.intoRaw(E2), y2 = this.intoRaw(), s2 = C2.intoRaw();
-      const k2 = y2.castShape(S2, G4, M2, s2, F2, N3, h2, D3, i2, w2);
+      let S2 = wI.intoRaw(A2), G4 = SI.intoRaw(I2), M3 = wI.intoRaw(g2), F2 = wI.intoRaw(Q3), N3 = SI.intoRaw(B2), h2 = wI.intoRaw(E2), y2 = this.intoRaw(), s2 = C2.intoRaw();
+      const k2 = y2.castShape(S2, G4, M3, s2, F2, N3, h2, D3, i2, w2);
       let U2 = null;
-      return k2 && (k2.getComponents(DI), U2 = jI.fromBuffer(null, DI, o2), k2.free()), S2.free(), G4.free(), M2.free(), F2.free(), N3.free(), h2.free(), y2.free(), s2.free(), U2;
+      return k2 && (k2.getComponents(DI), U2 = jI.fromBuffer(null, DI, o2), k2.free()), S2.free(), G4.free(), M3.free(), F2.free(), N3.free(), h2.free(), y2.free(), s2.free(), U2;
     }
     intersectsShape(A2, I2, g2, C2, Q3) {
       let B2 = wI.intoRaw(A2), E2 = SI.intoRaw(I2), D3 = wI.intoRaw(C2), i2 = SI.intoRaw(Q3), w2 = this.intoRaw(), o2 = g2.intoRaw(), S2 = w2.intersectsShape(B2, E2, o2, D3, i2);
       return B2.free(), E2.free(), D3.free(), i2.free(), w2.free(), o2.free(), S2;
     }
     contactShape(A2, I2, g2, C2, Q3, B2, E2) {
-      let D3 = wI.intoRaw(A2), i2 = SI.intoRaw(I2), w2 = wI.intoRaw(C2), o2 = SI.intoRaw(Q3), S2 = this.intoRaw(), G4 = g2.intoRaw(), M2 = $I.fromBuffer(S2.contactShape(D3, i2, G4, w2, o2, B2), E2);
-      return D3.free(), i2.free(), w2.free(), o2.free(), S2.free(), G4.free(), M2;
+      let D3 = wI.intoRaw(A2), i2 = SI.intoRaw(I2), w2 = wI.intoRaw(C2), o2 = SI.intoRaw(Q3), S2 = this.intoRaw(), G4 = g2.intoRaw(), M3 = $I.fromBuffer(S2.contactShape(D3, i2, G4, w2, o2, B2), E2);
+      return D3.free(), i2.free(), w2.free(), o2.free(), S2.free(), G4.free(), M3;
     }
     containsPoint(A2, I2, g2) {
       let C2 = wI.intoRaw(A2), Q3 = SI.intoRaw(I2), B2 = wI.intoRaw(g2), E2 = this.intoRaw(), D3 = E2.containsPoint(C2, Q3, B2);
@@ -5468,8 +5586,8 @@
       this.raw && this.raw.free(), this.raw = void 0;
     }
     step(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2, G4) {
-      let M2 = wI.intoRaw(A2);
-      S2 ? this.raw.stepWithEvents(M2, I2.raw, g2.raw, C2.raw, Q3.raw, B2.raw, E2.raw, D3.raw, i2.raw, w2.raw, o2.raw, S2.raw, G4, G4 ? G4.filterContactPair : null, G4 ? G4.filterIntersectionPair : null) : this.raw.step(M2, I2.raw, g2.raw, C2.raw, Q3.raw, B2.raw, E2.raw, D3.raw, i2.raw, w2.raw, o2.raw), M2.free();
+      let M3 = wI.intoRaw(A2);
+      S2 ? this.raw.stepWithEvents(M3, I2.raw, g2.raw, C2.raw, Q3.raw, B2.raw, E2.raw, D3.raw, i2.raw, w2.raw, o2.raw, S2.raw, G4, G4 ? G4.filterContactPair : null, G4 ? G4.filterIntersectionPair : null) : this.raw.step(M3, I2.raw, g2.raw, C2.raw, Q3.raw, B2.raw, E2.raw, D3.raw, i2.raw, w2.raw, o2.raw), M3.free();
     }
   };
   var Kg = class {
@@ -5815,8 +5933,8 @@
     }
   };
   var cg = class _cg {
-    constructor(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M2) {
-      this.gravity = A2, this.integrationParameters = new pg(I2), this.islands = new EC(g2), this.broadPhase = new uI(C2), this.narrowPhase = new zI(Q3), this.bodies = new xI(B2), this.colliders = new fg(E2), this.impulseJoints = new zg(i2), this.multibodyJoints = new QC(w2), this.softBodies = new DC(D3), this.ccdSolver = new BC(o2), this.physicsPipeline = new Ug(S2), this.serializationPipeline = new Kg(G4), this.debugRenderPipeline = new Jg(M2), this.characterControllers = /* @__PURE__ */ new Set(), this.pidControllers = /* @__PURE__ */ new Set(), this.vehicleControllers = /* @__PURE__ */ new Set(), this.impulseJoints.finalizeDeserialization(this.bodies), this.bodies.finalizeDeserialization(this.colliders), this.colliders.finalizeDeserialization(this.bodies), this.softBodies.finalizeDeserialization(this.bodies, this.colliders);
+    constructor(A2, I2, g2, C2, Q3, B2, E2, D3, i2, w2, o2, S2, G4, M3) {
+      this.gravity = A2, this.integrationParameters = new pg(I2), this.islands = new EC(g2), this.broadPhase = new uI(C2), this.narrowPhase = new zI(Q3), this.bodies = new xI(B2), this.colliders = new fg(E2), this.impulseJoints = new zg(i2), this.multibodyJoints = new QC(w2), this.softBodies = new DC(D3), this.ccdSolver = new BC(o2), this.physicsPipeline = new Ug(S2), this.serializationPipeline = new Kg(G4), this.debugRenderPipeline = new Jg(M3), this.characterControllers = /* @__PURE__ */ new Set(), this.pidControllers = /* @__PURE__ */ new Set(), this.vehicleControllers = /* @__PURE__ */ new Set(), this.impulseJoints.finalizeDeserialization(this.bodies), this.bodies.finalizeDeserialization(this.colliders), this.colliders.finalizeDeserialization(this.bodies), this.softBodies.finalizeDeserialization(this.bodies, this.colliders);
     }
     free() {
       this.integrationParameters.free(), this.islands.free(), this.broadPhase.free(), this.narrowPhase.free(), this.bodies.free(), this.colliders.free(), this.impulseJoints.free(), this.multibodyJoints.free(), this.softBodies.free(), this.ccdSolver.free(), this.physicsPipeline.free(), this.serializationPipeline.free(), this.debugRenderPipeline.free(), this.characterControllers.forEach(((A2) => A2.free())), this.pidControllers.forEach(((A2) => A2.free())), this.vehicleControllers.forEach(((A2) => A2.free())), this.integrationParameters = void 0, this.islands = void 0, this.broadPhase = void 0, this.narrowPhase = void 0, this.bodies = void 0, this.colliders = void 0, this.ccdSolver = void 0, this.impulseJoints = void 0, this.multibodyJoints = void 0, this.softBodies = void 0, this.physicsPipeline = void 0, this.serializationPipeline = void 0, this.debugRenderPipeline = void 0, this.characterControllers = void 0, this.pidControllers = void 0, this.vehicleControllers = void 0;
@@ -6350,10 +6468,10 @@
       return g2.free(), C2.free(), Q3;
     }
     castShape(A2, I2, g2, C2, Q3, B2, E2, D3, i2) {
-      let w2 = wI.intoRaw(A2), o2 = wI.intoRaw(g2), S2 = SI.intoRaw(C2), G4 = wI.intoRaw(Q3), M2 = I2.intoRaw();
-      const F2 = this.colliderSet.raw.coCastShape(this.handle, w2, M2, o2, S2, G4, B2, E2, D3);
+      let w2 = wI.intoRaw(A2), o2 = wI.intoRaw(g2), S2 = SI.intoRaw(C2), G4 = wI.intoRaw(Q3), M3 = I2.intoRaw();
+      const F2 = this.colliderSet.raw.coCastShape(this.handle, w2, M3, o2, S2, G4, B2, E2, D3);
       let N3 = null;
-      return F2 && (F2.getComponents(DI), N3 = jI.fromBuffer(null, DI, i2), F2.free()), w2.free(), o2.free(), S2.free(), G4.free(), M2.free(), N3;
+      return F2 && (F2.getComponents(DI), N3 = jI.fromBuffer(null, DI, i2), F2.free()), w2.free(), o2.free(), S2.free(), G4.free(), M3.free(), N3;
     }
     castCollider(A2, I2, g2, C2, Q3, B2, E2) {
       let D3 = wI.intoRaw(A2), i2 = wI.intoRaw(g2);
@@ -6565,8 +6683,8 @@
     createDeformableCollider(A2, I2, g2, C2, Q3) {
       let B2 = g2.shape.intoRaw(), E2 = wI.intoRaw(g2.translation), D3 = SI.intoRaw(g2.rotation), i2 = wI.intoRaw(g2.centerOfMass), w2 = wI.intoRaw(g2.principalAngularInertia), o2 = SI.intoRaw(g2.angularInertiaLocalFrame), S2 = this.raw.createDeformableCollider(g2.enabled, B2, E2, D3, g2.massPropsMode, g2.mass, i2, w2, o2, g2.density, g2.friction, g2.restitution, g2.frictionCombineRule, g2.restitutionCombineRule, g2.isSensor, g2.collisionGroups, g2.solverGroups, g2.activeCollisionTypes, g2.activeHooks, g2.activeEvents, g2.contactForceEventThreshold, g2.contactSkin, C2.rawMode(), C2.particles, C2.eps, C2.selfContacts, Q3, A2.raw, I2.raw);
       if (B2.free(), E2.free(), D3.free(), i2.free(), w2.free(), o2.free(), void 0 === S2) return null;
-      let G4 = A2.get(Q3), M2 = new tg(this, S2, G4, g2.shape);
-      return this.map.set(S2, M2), M2;
+      let G4 = A2.get(Q3), M3 = new tg(this, S2, G4, g2.shape);
+      return this.map.set(S2, M3), M3;
     }
     mapNewColliders(A2) {
       this.raw.forEachColliderHandle(((I2) => {
@@ -7552,30 +7670,30 @@
       switch (this.jointType) {
         case fI.Fixed:
           let D3 = SI.intoRaw(this.frame1), i2 = SI.intoRaw(this.frame2);
-          I2 = M.fixed(g2, D3, C2, i2), D3.free(), i2.free();
+          I2 = M2.fixed(g2, D3, C2, i2), D3.free(), i2.free();
           break;
         case fI.Spring:
-          I2 = M.spring(this.length, this.stiffness, this.damping, g2, C2);
+          I2 = M2.spring(this.length, this.stiffness, this.damping, g2, C2);
           break;
         case fI.Rope:
-          I2 = M.rope(this.length, g2, C2);
+          I2 = M2.rope(this.length, g2, C2);
           break;
         case fI.Prismatic:
-          A2 = wI.intoRaw(this.axis), this.limitsEnabled && (Q3 = true, B2 = this.limits[0], E2 = this.limits[1]), I2 = M.prismatic(g2, C2, A2, Q3, B2, E2), A2.free();
+          A2 = wI.intoRaw(this.axis), this.limitsEnabled && (Q3 = true, B2 = this.limits[0], E2 = this.limits[1]), I2 = M2.prismatic(g2, C2, A2, Q3, B2, E2), A2.free();
           break;
         case fI.Generic:
           A2 = wI.intoRaw(this.axis);
           let w2 = this.axesMask;
-          I2 = M.generic(g2, C2, A2, w2);
+          I2 = M2.generic(g2, C2, A2, w2);
           break;
         case fI.Spherical:
-          I2 = M.spherical(g2, C2);
+          I2 = M2.spherical(g2, C2);
           break;
         case fI.Revolute:
           if (this.axis1 && this.axis2) {
             let A3 = wI.intoRaw(this.axis1), Q4 = wI.intoRaw(this.axis2);
-            I2 = M.revoluteWithAxes(g2, C2, A3, Q4), A3.free(), Q4.free();
-          } else A2 = wI.intoRaw(this.axis), I2 = M.revolute(g2, C2, A2), A2.free();
+            I2 = M2.revoluteWithAxes(g2, C2, A3, Q4), A3.free(), Q4.free();
+          } else A2 = wI.intoRaw(this.axis), I2 = M2.revolute(g2, C2, A2), A2.free();
       }
       return g2.free(), C2.free(), I2;
     }
@@ -7974,11 +8092,11 @@
       z2 += p2[2] / 8;
     }
     for (let i2 = 0; i2 < 6; i2++) {
-      const f2 = fs[i2];
-      if (f2.n[0] * x2 + f2.n[1] * y2 + f2.n[2] * z2 > f2.d) {
+      const f3 = fs[i2];
+      if (f3.n[0] * x2 + f3.n[1] * y2 + f3.n[2] * z2 > f3.d) {
         const r2 = [];
-        for (let k2 = f2.v.length - 3; k2 >= 0; k2 -= 3) r2.push(f2.v[k2], f2.v[k2 + 1], f2.v[k2 + 2]);
-        fs[i2] = face(r2, f2.m);
+        for (let k2 = f3.v.length - 3; k2 >= 0; k2 -= 3) r2.push(f3.v[k2], f3.v[k2 + 1], f3.v[k2 + 2]);
+        fs[i2] = face(r2, f3.m);
       }
     }
     return { f: fs };
@@ -7989,8 +8107,8 @@
   }
   function clip(poly, nx, ny, nz, d2, mat = MAT.RAW) {
     let any = false, all = true;
-    for (const f2 of poly.f) {
-      const v2 = f2.v;
+    for (const f3 of poly.f) {
+      const v2 = f3.v;
       for (let i2 = 0; i2 < v2.length; i2 += 3) {
         const s2 = nx * v2[i2] + ny * v2[i2 + 1] + nz * v2[i2 + 2] - d2;
         if (s2 > EPS) any = true;
@@ -8000,8 +8118,8 @@
     if (!any) return poly;
     if (all) return null;
     const out = [], cap = [];
-    for (const f2 of poly.f) {
-      const v2 = f2.v, k2 = v2.length, r2 = [];
+    for (const f3 of poly.f) {
+      const v2 = f3.v, k2 = v2.length, r2 = [];
       for (let i2 = 0; i2 < k2; i2 += 3) {
         const j2 = (i2 + 3) % k2, ax = v2[i2], ay = v2[i2 + 1], az = v2[i2 + 2], bx = v2[j2], by = v2[j2 + 1], bz = v2[j2 + 2];
         const sa = nx * ax + ny * ay + nz * az - d2, sb = nx * bx + ny * by + nz * bz - d2;
@@ -8015,35 +8133,35 @@
           cap.push(x2, y2, z2);
         }
       }
-      if (r2.length >= 9) out.push({ v: r2, n: f2.n, d: f2.d, m: f2.m });
+      if (r2.length >= 9) out.push({ v: r2, n: f3.n, d: f3.d, m: f3.m });
     }
-    const u2 = [];
+    const u3 = [];
     for (let i2 = 0; i2 < cap.length; i2 += 3) {
       let dup = false;
-      for (const q2 of u2) if (Math.abs(q2[0] - cap[i2]) + Math.abs(q2[1] - cap[i2 + 1]) + Math.abs(q2[2] - cap[i2 + 2]) < 1e-4) {
+      for (const q2 of u3) if (Math.abs(q2[0] - cap[i2]) + Math.abs(q2[1] - cap[i2 + 1]) + Math.abs(q2[2] - cap[i2 + 2]) < 1e-4) {
         dup = true;
         break;
       }
-      if (!dup) u2.push([cap[i2], cap[i2 + 1], cap[i2 + 2]]);
+      if (!dup) u3.push([cap[i2], cap[i2 + 1], cap[i2 + 2]]);
     }
-    if (u2.length >= 3) {
+    if (u3.length >= 3) {
       let cx = 0, cy = 0, cz = 0;
-      for (const q2 of u2) {
+      for (const q2 of u3) {
         cx += q2[0];
         cy += q2[1];
         cz += q2[2];
       }
-      cx /= u2.length;
-      cy /= u2.length;
-      cz /= u2.length;
+      cx /= u3.length;
+      cy /= u3.length;
+      cz /= u3.length;
       const [t1, t2] = basis(nx, ny, nz);
-      for (const q2 of u2) {
+      for (const q2 of u3) {
         const x2 = q2[0] - cx, y2 = q2[1] - cy, z2 = q2[2] - cz;
         q2[3] = Math.atan2(x2 * t2[0] + y2 * t2[1] + z2 * t2[2], x2 * t1[0] + y2 * t1[1] + z2 * t1[2]);
       }
-      u2.sort((a2, b2) => a2[3] - b2[3]);
+      u3.sort((a2, b2) => a2[3] - b2[3]);
       const v2 = [];
-      for (const q2 of u2) v2.push(q2[0], q2[1], q2[2]);
+      for (const q2 of u3) v2.push(q2[0], q2[1], q2[2]);
       out.push({ v: v2, n: [nx, ny, nz], d: d2, m: mat });
     }
     return out.length >= 4 ? { f: out } : null;
@@ -8063,8 +8181,8 @@
     const o2 = poly.f[0].v, ox = o2[0], oy = o2[1], oz = o2[2];
     let V2 = 0, x2 = 0, y2 = 0, z2 = 0;
     let a2 = 1e9, b2 = 1e9, c2 = 1e9, A2 = -1e9, B2 = -1e9, C2 = -1e9;
-    for (const f2 of poly.f) {
-      const v2 = f2.v;
+    for (const f3 of poly.f) {
+      const v2 = f3.v;
       for (let i2 = 0; i2 < v2.length; i2 += 3) {
         a2 = Math.min(a2, v2[i2]);
         A2 = Math.max(A2, v2[i2]);
@@ -8103,7 +8221,7 @@
         if (D3 < 1e-4) continue;
         if (k2 > 6 && (k2 & 3) === 0) {
           let R2 = 0;
-          for (const f2 of p2.f) for (let q3 = 0; q3 < f2.v.length; q3 += 3) R2 = Math.max(R2, Math.hypot(f2.v[q3] - s2[0], f2.v[q3 + 1] - s2[1], f2.v[q3 + 2] - s2[2]));
+          for (const f3 of p2.f) for (let q3 = 0; q3 < f3.v.length; q3 += 3) R2 = Math.max(R2, Math.hypot(f3.v[q3] - s2[0], f3.v[q3 + 1] - s2[1], f3.v[q3 + 2] - s2[2]));
           if (D3 > 2 * R2) break;
         }
         const q2 = sites[near[k2][1]], nx = (q2[0] - s2[0]) / D3, ny = (q2[1] - s2[1]) / D3, nz = (q2[2] - s2[2]) / D3;
@@ -8115,12 +8233,12 @@
   }
   function contact(a2, b2) {
     let best = null;
-    for (const f2 of a2.f) for (const g2 of b2.f) {
-      const n2 = f2.n, m2 = g2.n;
-      if (n2[0] * m2[0] + n2[1] * m2[1] + n2[2] * m2[2] > -0.9995 || Math.abs(f2.d + g2.d) > 4e-3) continue;
+    for (const f3 of a2.f) for (const g2 of b2.f) {
+      const n2 = f3.n, m2 = g2.n;
+      if (n2[0] * m2[0] + n2[1] * m2[1] + n2[2] * m2[2] > -0.9995 || Math.abs(f3.d + g2.d) > 4e-3) continue;
       const [t1, t2] = basis(n2[0], n2[1], n2[2]);
       let P2 = [];
-      const v2 = f2.v;
+      const v2 = f3.v;
       for (let i2 = 0; i2 < v2.length; i2 += 3) P2.push(v2[i2] * t1[0] + v2[i2 + 1] * t1[1] + v2[i2 + 2] * t1[2], v2[i2] * t2[0] + v2[i2 + 1] * t2[1] + v2[i2 + 2] * t2[2]);
       const Q3 = [], w2 = g2.v;
       for (let i2 = w2.length - 3; i2 >= 0; i2 -= 3) Q3.push(w2[i2] * t1[0] + w2[i2 + 1] * t1[1] + w2[i2 + 2] * t1[2], w2[i2] * t2[0] + w2[i2 + 1] * t2[1] + w2[i2 + 2] * t2[2]);
@@ -8159,7 +8277,7 @@
       const th = 0.5 * Math.atan2(2 * xy, xx - yy), co = Math.cos(th), si = Math.sin(th);
       const I1 = xx * co * co + 2 * xy * si * co + yy * si * si, I2 = xx * si * si - 2 * xy * si * co + yy * co * co;
       const e1 = [t1[0] * co + t2[0] * si, t1[1] * co + t2[1] * si, t1[2] * co + t2[2] * si], e2 = [t2[0] * co - t1[0] * si, t2[1] * co - t1[1] * si, t2[2] * co - t1[2] * si];
-      best = { A: A2, n: n2.slice(), c: [t1[0] * cx + t2[0] * cy + n2[0] * f2.d, t1[1] * cx + t2[1] * cy + n2[1] * f2.d, t1[2] * cx + t2[2] * cy + n2[2] * f2.d], t1: e1, t2: e2, w: Math.sqrt(12 * Math.max(I1, 1e-9) / A2), h: Math.sqrt(12 * Math.max(I2, 1e-9) / A2) };
+      best = { A: A2, n: n2.slice(), c: [t1[0] * cx + t2[0] * cy + n2[0] * f3.d, t1[1] * cx + t2[1] * cy + n2[1] * f3.d, t1[2] * cx + t2[2] * cy + n2[2] * f3.d], t1: e1, t2: e2, w: Math.sqrt(12 * Math.max(I1, 1e-9) / A2), h: Math.sqrt(12 * Math.max(I2, 1e-9) / A2) };
     }
     return best;
   }
@@ -8172,12 +8290,12 @@
       this.i = [];
     }
     poly(poly, cid, mat) {
-      for (const f2 of poly.f) {
-        const b2 = this.c.length, v2 = f2.v, k2 = v2.length / 3;
+      for (const f3 of poly.f) {
+        const b2 = this.c.length, v2 = f3.v, k2 = v2.length / 3;
         for (let i2 = 0; i2 < v2.length; i2 += 3) {
           this.p.push(v2[i2], v2[i2 + 1], v2[i2 + 2]);
-          this.n.push(f2.n[0] * 127, f2.n[1] * 127, f2.n[2] * 127);
-          this.m.push(mat ?? f2.m);
+          this.n.push(f3.n[0] * 127, f3.n[1] * 127, f3.n[2] * 127);
+          this.m.push(mat ?? f3.m);
           this.c.push(cid);
         }
         for (let i2 = 1; i2 + 1 < k2; i2++) this.i.push(b2, b2 + i2, b2 + i2 + 1);
@@ -8270,13 +8388,13 @@
       return id;
     }
     /** wall along x (axis 0) or z (axis 1), openings [{a,b,y0,y1}] measured along the wall and from its base */
-    wall(ax, at, a0, a1, y0, y1, t2, o2 = {}) {
+    wall(ax, at2, a0, a1, y0, y1, t2, o2 = {}) {
       const ops = (o2.open || []).slice().sort((p2, q2) => p2.a - q2.a), out = o2.out ?? 0;
       const mats = ax === 0 ? { z0: out < 0 ? o2.m ?? EXT : INT, z1: out > 0 ? o2.m ?? EXT : INT, all: o2.edge ?? o2.m ?? EXT } : { x0: out < 0 ? o2.m ?? EXT : INT, x1: out > 0 ? o2.m ?? EXT : INT, all: o2.edge ?? o2.m ?? EXT };
       if (!out && o2.m === void 0) mats.all = INT;
       const put = (p2, q2, h0, h1, cell) => {
         if (q2 - p2 < 0.02 || h1 - h0 < 0.02) return;
-        const b2 = ax === 0 ? [p2, h0, at - t2 / 2, q2, h1, at + t2 / 2] : [at - t2 / 2, h0, p2, at + t2 / 2, h1, q2];
+        const b2 = ax === 0 ? [p2, h0, at2 - t2 / 2, q2, h1, at2 + t2 / 2] : [at2 - t2 / 2, h0, p2, at2 + t2 / 2, h1, q2];
         const s2 = this.grid(...b2, cell || o2.cell || 1.35);
         for (const c3 of s2) c3[ax === 0 ? 2 : 0] += this.j(t2 * 0.4);
         this.add(o2.type || "wall", box(...b2, mats), s2, { floor: o2.floor, ...o2.e || {} });
@@ -8291,41 +8409,41 @@
       put(c2, a1, y0, y1);
       const n2 = ax === 0 ? [0, 0, out || 1] : [out || 1, 0, 0];
       for (const w2 of ops) if (!w2.void) {
-        this.window(ax, at + (out || 1) * t2 * 0.12, w2.a, w2.b, y0 + w2.y0, y0 + w2.y1, n2, w2);
+        this.window(ax, at2 + (out || 1) * t2 * 0.12, w2.a, w2.b, y0 + w2.y0, y0 + w2.y1, n2, w2);
         if (w2.y0 > 0.2 && o2.sill !== false) {
           const e2 = out * (t2 / 2 + 0.05);
-          this.boxDecor(o2.sillMat ?? CORE, ax, at + e2, w2.a - 0.08, w2.b + 0.08, y0 + w2.y0 - 0.09, y0 + w2.y0, 0.12);
+          this.boxDecor(o2.sillMat ?? CORE, ax, at2 + e2, w2.a - 0.08, w2.b + 0.08, y0 + w2.y0 - 0.09, y0 + w2.y0, 0.12);
         }
       }
     }
-    boxDecor(m2, ax, at, a0, a1, y0, y1, t2) {
-      this.decor.push({ m: m2, b: ax === 0 ? [a0, y0, at - t2 / 2, a1, y1, at + t2 / 2] : [at - t2 / 2, y0, a0, at + t2 / 2, y1, a1] });
+    boxDecor(m2, ax, at2, a0, a1, y0, y1, t2) {
+      this.decor.push({ m: m2, b: ax === 0 ? [a0, y0, at2 - t2 / 2, a1, y1, at2 + t2 / 2] : [at2 - t2 / 2, y0, a0, at2 + t2 / 2, y1, a1] });
     }
     /** framed glazing; div = target pane width */
-    window(ax, at, a0, a1, y0, y1, n2, o2 = {}) {
-      const f2 = 0.055, k2 = Math.max(1, Math.round((a1 - a0) / (o2.div || 1.3))), w2 = (a1 - a0) / k2, D3 = (p2, q2, h0, h1) => this.boxDecor(FRAME, ax, at, p2, q2, h0, h1, 0.08);
-      D3(a0, a1, y0, y0 + f2);
-      D3(a0, a1, y1 - f2, y1);
+    window(ax, at2, a0, a1, y0, y1, n2, o2 = {}) {
+      const f3 = 0.055, k2 = Math.max(1, Math.round((a1 - a0) / (o2.div || 1.3))), w2 = (a1 - a0) / k2, D3 = (p2, q2, h0, h1) => this.boxDecor(FRAME, ax, at2, p2, q2, h0, h1, 0.08);
+      D3(a0, a1, y0, y0 + f3);
+      D3(a0, a1, y1 - f3, y1);
       for (let i2 = 0; i2 <= k2; i2++) {
-        const c2 = Math.min(Math.max(a0 + i2 * w2, a0 + f2 / 2), a1 - f2 / 2);
-        D3(c2 - f2 / 2, c2 + f2 / 2, y0 + f2, y1 - f2);
+        const c2 = Math.min(Math.max(a0 + i2 * w2, a0 + f3 / 2), a1 - f3 / 2);
+        D3(c2 - f3 / 2, c2 + f3 / 2, y0 + f3, y1 - f3);
       }
       const rows = o2.rows || 1;
       for (let r2 = 1; r2 < rows; r2++) {
         const y2 = y0 + (y1 - y0) * (o2.split || r2 / rows);
-        D3(a0, a1, y2 - f2 / 2, y2 + f2 / 2);
+        D3(a0, a1, y2 - f3 / 2, y2 + f3 / 2);
       }
       for (let i2 = 0; i2 < k2; i2++) for (let r2 = 0; r2 < rows; r2++) {
-        const p2 = a0 + i2 * w2 + f2 / 2, q2 = a0 + (i2 + 1) * w2 - f2 / 2, h0 = r2 ? y0 + (y1 - y0) * (o2.split || r2 / rows) + f2 / 2 : y0 + f2, h1 = r2 < rows - 1 ? y0 + (y1 - y0) * (o2.split || (r2 + 1) / rows) - f2 / 2 : y1 - f2;
-        const P2 = (a2, y2) => ax === 0 ? [a2, y2, at] : [at, y2, a2];
+        const p2 = a0 + i2 * w2 + f3 / 2, q2 = a0 + (i2 + 1) * w2 - f3 / 2, h0 = r2 ? y0 + (y1 - y0) * (o2.split || r2 / rows) + f3 / 2 : y0 + f3, h1 = r2 < rows - 1 ? y0 + (y1 - y0) * (o2.split || (r2 + 1) / rows) - f3 / 2 : y1 - f3;
+        const P2 = (a2, y2) => ax === 0 ? [a2, y2, at2] : [at2, y2, a2];
         this.panes.push({ c: [...P2(p2, h0), ...P2(q2, h0), ...P2(q2, h1), ...P2(p2, h1)], n: n2 });
       }
     }
-    rail(ax, at, a0, a1, y2, h2 = 1) {
+    rail(ax, at2, a0, a1, y2, h2 = 1) {
       const n2 = Math.max(1, Math.round((a1 - a0) / 0.22));
-      this.boxDecor(RAIL, ax, at, a0, a1, y2 + h2 - 0.06, y2 + h2, 0.06);
-      this.boxDecor(RAIL, ax, at, a0, a1, y2 + 0.06, y2 + 0.1, 0.04);
-      for (let i2 = 0; i2 <= n2; i2 += 1) this.boxDecor(RAIL, ax, at, a0 + (a1 - a0) * i2 / n2 - 0.012, a0 + (a1 - a0) * i2 / n2 + 0.012, y2, y2 + h2 - 0.05, 0.024);
+      this.boxDecor(RAIL, ax, at2, a0, a1, y2 + h2 - 0.06, y2 + h2, 0.06);
+      this.boxDecor(RAIL, ax, at2, a0, a1, y2 + 0.06, y2 + 0.1, 0.04);
+      for (let i2 = 0; i2 <= n2; i2 += 1) this.boxDecor(RAIL, ax, at2, a0 + (a1 - a0) * i2 / n2 - 0.012, a0 + (a1 - a0) * i2 / n2 + 0.012, y2, y2 + h2 - 0.05, 0.024);
     }
     prop(type, x2, y2, z2, yaw = 0, hue) {
       const S2 = {
@@ -8405,28 +8523,28 @@
       for (const q2 of [-1, 1]) {
         let y2 = BASE;
         const cx = q2 * T3, caps = [[-C2, -C2], [C2, -C2], [-C2, C2], [C2, C2]].map(([x2, z2]) => [cx + x2, z2]);
-        for (let f2 = 0; f2 < 14; f2++) {
-          const h2 = f2 ? H2 : 4;
+        for (let f3 = 0; f3 < 14; f3++) {
+          const h2 = f3 ? H2 : 4;
           if (q2 < 0) k2.floorsY.push(y2);
-          const y1 = y2 + h2 - s2, c2 = 0.6 - 0.016 * f2;
-          for (const [x2, z2] of caps) k2.col(x2, z2, y2, y1, c2, c2, { floor: f2, mats: { all: EXT } });
-          for (const x2 of [-1, 1]) k2.wall(1, cx + x2 * 1.05, -1.3, 1.3, y2, y1, 0.2, { floor: f2, m: CORE, edge: CORE, type: "core", cell: 1.7 });
-          k2.wall(0, -1.2, cx - 0.95, cx + 0.95, y2, y1, 0.2, { floor: f2, m: CORE, edge: CORE, type: "core", cell: 1.7 });
-          const link = f2 === 8 || f2 === 9;
+          const y1 = y2 + h2 - s2, c2 = 0.6 - 0.016 * f3;
+          for (const [x2, z2] of caps) k2.col(x2, z2, y2, y1, c2, c2, { floor: f3, mats: { all: EXT } });
+          for (const x2 of [-1, 1]) k2.wall(1, cx + x2 * 1.05, -1.3, 1.3, y2, y1, 0.2, { floor: f3, m: CORE, edge: CORE, type: "core", cell: 1.7 });
+          k2.wall(0, -1.2, cx - 0.95, cx + 0.95, y2, y1, 0.2, { floor: f3, m: CORE, edge: CORE, type: "core", cell: 1.7 });
+          const link = f3 === 8 || f3 === 9;
           for (const z2 of [-1, 1]) {
             const a2 = cx - C2 + c2 / 2, b2 = cx + C2 - c2 / 2;
-            if (f2 % 3 === 1) k2.wall(0, z2 * (W3 - 0.1), a2, b2, y2, y1, 0.18, { floor: f2, out: z2, e: light, cell: 1.7, m: ACC, open: [{ a: a2 + 0.5, b: b2 - 0.5, y0: 0.9, y1: 2.5, div: 1.4 }] });
+            if (f3 % 3 === 1) k2.wall(0, z2 * (W3 - 0.1), a2, b2, y2, y1, 0.18, { floor: f3, out: z2, e: light, cell: 1.7, m: ACC, open: [{ a: a2 + 0.5, b: b2 - 0.5, y0: 0.9, y1: 2.5, div: 1.4 }] });
             else k2.window(0, z2 * (W3 - 0.06), a2, b2, y2 + 0.02, y1, [0, 0, z2], { div: 1.3, rows: 2, split: 0.3 });
           }
           for (const x2 of [-1, 1]) {
             const a2 = -C2 + c2 / 2, b2 = C2 - c2 / 2;
-            if (link && x2 === -q2) k2.wall(1, cx + x2 * (W3 - 0.1), a2, b2, y2, y1, 0.18, { floor: f2, out: x2, e: light, cell: 1.7, open: [{ a: -1.3, b: 1.3, y0: 0, y1: 2.4, void: true }] });
-            else k2.wall(1, cx + x2 * (W3 - 0.1), a2, b2, y2, y1, 0.18, { floor: f2, out: x2, e: light, cell: 1.7, open: [{ a: a2 + 0.35, b: b2 - 0.35, y0: f2 ? 0.85 : 0.1, y1: f2 ? 2.55 : 3.3, div: 1.5 }] });
+            if (link && x2 === -q2) k2.wall(1, cx + x2 * (W3 - 0.1), a2, b2, y2, y1, 0.18, { floor: f3, out: x2, e: light, cell: 1.7, open: [{ a: -1.3, b: 1.3, y0: 0, y1: 2.4, void: true }] });
+            else k2.wall(1, cx + x2 * (W3 - 0.1), a2, b2, y2, y1, 0.18, { floor: f3, out: x2, e: light, cell: 1.7, open: [{ a: a2 + 0.35, b: b2 - 0.35, y0: f3 ? 0.85 : 0.1, y1: f3 ? 2.55 : 3.3, div: 1.5 }] });
           }
-          k2.room(["living", "bed", "kitchen"][(f2 + (q2 > 0)) % 3], cx - 2.7, 0.9, cx + 2.7, 3.15, y2);
-          if (f2 % 2) k2.room("bed", cx - 2.6, -3.6, cx + 2.4, -1.35, y2);
+          k2.room(["living", "bed", "kitchen"][(f3 + (q2 > 0)) % 3], cx - 2.7, 0.9, cx + 2.7, 3.15, y2);
+          if (f3 % 2) k2.room("bed", cx - 2.6, -3.6, cx + 2.4, -1.35, y2);
           y2 += h2;
-          k2.slab(cx - W3, -W3, cx + W3, W3, y2, s2, { caps, floor: f2 + 1, t: f2 < 13 ? FLOOR : ROOF, cell: 1.6 });
+          k2.slab(cx - W3, -W3, cx + W3, W3, y2, s2, { caps, floor: f3 + 1, t: f3 < 13 ? FLOOR : ROOF, cell: 1.6 });
           if (q2 < 0) slabY.push(y2);
         }
         if (q2 < 0) k2.floorsY.push(y2);
@@ -8449,40 +8567,40 @@
       const D3 = 4.8, W3 = 13.2, I2 = 6.4, H2 = 3.1, s2 = 0.22;
       let y2 = BASE;
       const zs = [-4.3, 4.3], leg = [-12.7, -6.9, 6.9, 12.7], cz = zs;
-      for (let f2 = 0; f2 < 8; f2++) {
+      for (let f3 = 0; f3 < 8; f3++) {
         k2.floorsY.push(y2);
-        const h2 = f2 ? H2 : 4.2, y1 = y2 + h2 - s2, c2 = 0.66 - 0.025 * f2, caps = leg.flatMap((x2) => cz.map((z2) => [x2, z2]));
-        for (const [x2, z2] of caps) k2.col(x2, z2, y2, y1, c2, c2, { floor: f2, mats: { all: EXT } });
+        const h2 = f3 ? H2 : 4.2, y1 = y2 + h2 - s2, c2 = 0.66 - 0.025 * f3, caps = leg.flatMap((x2) => cz.map((z2) => [x2, z2]));
+        for (const [x2, z2] of caps) k2.col(x2, z2, y2, y1, c2, c2, { floor: f3, mats: { all: EXT } });
         for (const q2 of [-1, 1]) {
           const cx = q2 * 9.8;
-          for (const x2 of [-1, 1]) k2.wall(1, cx + x2 * 1.2, -1.5, 1.5, y2, y1, 0.24, { floor: f2, m: CORE, edge: CORE, type: "core", cell: 1.7 });
-          for (const z2 of [-1, 1]) k2.wall(0, z2 * 1.38, cx - 1.08, cx + 1.08, y2, y1, 0.24, { floor: f2, m: CORE, edge: CORE, type: "core", cell: 1.7 });
+          for (const x2 of [-1, 1]) k2.wall(1, cx + x2 * 1.2, -1.5, 1.5, y2, y1, 0.24, { floor: f3, m: CORE, edge: CORE, type: "core", cell: 1.7 });
+          for (const z2 of [-1, 1]) k2.wall(0, z2 * 1.38, cx - 1.08, cx + 1.08, y2, y1, 0.24, { floor: f3, m: CORE, edge: CORE, type: "core", cell: 1.7 });
           const a2 = q2 < 0 ? -12.7 + c2 / 2 : 6.9 + c2 / 2, b2 = q2 < 0 ? -6.9 - c2 / 2 : 12.7 - c2 / 2;
-          for (const z2 of [-1, 1]) k2.wall(0, z2 * (D3 - 0.1), a2, b2, y2, y1, 0.18, { floor: f2, out: z2, e: light, cell: 1.7, open: [0, 1, 2].map((i2) => ({ a: a2 + 0.35 + i2 * (b2 - a2) / 3, b: a2 - 0.35 + (i2 + 1) * (b2 - a2) / 3, y0: f2 ? 0.8 : 0.1, y1: f2 ? 2.5 : 3.4, div: 1.4 })) });
+          for (const z2 of [-1, 1]) k2.wall(0, z2 * (D3 - 0.1), a2, b2, y2, y1, 0.18, { floor: f3, out: z2, e: light, cell: 1.7, open: [0, 1, 2].map((i2) => ({ a: a2 + 0.35 + i2 * (b2 - a2) / 3, b: a2 - 0.35 + (i2 + 1) * (b2 - a2) / 3, y0: f3 ? 0.8 : 0.1, y1: f3 ? 2.5 : 3.4, div: 1.4 })) });
           for (const x2 of [-1, 1]) {
-            const at = x2 * q2 > 0 ? q2 * (W3 - 0.1) : q2 * (I2 + 0.1);
-            k2.wall(1, at, -4.3 + c2 / 2, 4.3 - c2 / 2, y2, y1, 0.18, { floor: f2, out: x2 * q2 > 0 ? q2 : -q2, e: light, cell: 1.8, m: x2 * q2 > 0 ? EXT : ACC, open: [-2.6, 0, 2.6].map((v2) => ({ a: v2 - 0.8, b: v2 + 0.8, y0: 0.8, y1: 2.5 })) });
+            const at2 = x2 * q2 > 0 ? q2 * (W3 - 0.1) : q2 * (I2 + 0.1);
+            k2.wall(1, at2, -4.3 + c2 / 2, 4.3 - c2 / 2, y2, y1, 0.18, { floor: f3, out: x2 * q2 > 0 ? q2 : -q2, e: light, cell: 1.8, m: x2 * q2 > 0 ? EXT : ACC, open: [-2.6, 0, 2.6].map((v2) => ({ a: v2 - 0.8, b: v2 + 0.8, y0: 0.8, y1: 2.5 })) });
           }
           k2.room("office", cx - 2.8, 1.7, cx + 2.8, 4.4, y2);
-          if (f2 % 2) k2.room("office", cx - 2.8, -4.4, cx + 2.8, -1.7, y2);
+          if (f3 % 2) k2.room("office", cx - 2.8, -4.4, cx + 2.8, -1.7, y2);
         }
         y2 += h2;
-        if (f2 < 7) for (const q2 of [-1, 1]) k2.slab(q2 < 0 ? -W3 : I2, -D3, q2 < 0 ? -I2 : W3, D3, y2, s2, { caps, floor: f2 + 1, cell: 1.7 });
+        if (f3 < 7) for (const q2 of [-1, 1]) k2.slab(q2 < 0 ? -W3 : I2, -D3, q2 < 0 ? -I2 : W3, D3, y2, s2, { caps, floor: f3 + 1, cell: 1.7 });
       }
       const X2 = [-12.7, -6.9, -2.3, 2.3, 6.9, 12.7];
       k2.slab(-W3, -D3, W3, D3, y2 + 0.5, 0.5 + s2, { caps: X2.flatMap((x2) => cz.map((z2) => [x2, z2])), floor: 8, side: ACC, cell: 1.75 });
       y2 += 0.5;
-      for (let f2 = 8; f2 < 10; f2++) {
+      for (let f3 = 8; f3 < 10; f3++) {
         k2.floorsY.push(y2);
         const y1 = y2 + H2 - s2, c2 = 0.44;
-        for (const x2 of X2) for (const z2 of cz) k2.col(x2, z2, y2, y1, c2, c2, { floor: f2, mats: { all: EXT } });
+        for (const x2 of X2) for (const z2 of cz) k2.col(x2, z2, y2, y1, c2, c2, { floor: f3, mats: { all: EXT } });
         for (const z2 of [-1, 1]) for (let i2 = 0; i2 < 5; i2++) k2.window(0, z2 * (D3 - 0.08), X2[i2] + c2 / 2, X2[i2 + 1] - c2 / 2, y2 + 0.02, y1, [0, 0, z2], { div: 1.4, rows: 2, split: 0.3 });
-        for (const x2 of [-1, 1]) k2.wall(1, x2 * (W3 - 0.1), -4.3 + c2 / 2, 4.3 - c2 / 2, y2, y1, 0.18, { floor: f2, out: x2, e: light, cell: 1.8, open: [-2.4, 0, 2.4].map((v2) => ({ a: v2 - 0.8, b: v2 + 0.8, y0: 0.8, y1: 2.5 })) });
+        for (const x2 of [-1, 1]) k2.wall(1, x2 * (W3 - 0.1), -4.3 + c2 / 2, 4.3 - c2 / 2, y2, y1, 0.18, { floor: f3, out: x2, e: light, cell: 1.8, open: [-2.4, 0, 2.4].map((v2) => ({ a: v2 - 0.8, b: v2 + 0.8, y0: 0.8, y1: 2.5 })) });
         k2.room("office", -12, 1, -3, 4, y2);
         k2.room("office", -2, -4, 12, -1, y2);
         k2.room("living", 2, 1, 8, 4, y2);
         y2 += H2;
-        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps: X2.flatMap((x2) => cz.map((z2) => [x2, z2])), floor: f2 + 1, t: f2 < 9 ? FLOOR : ROOF, cell: 1.8 });
+        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps: X2.flatMap((x2) => cz.map((z2) => [x2, z2])), floor: f3 + 1, t: f3 < 9 ? FLOOR : ROOF, cell: 1.8 });
       }
       k2.floorsY.push(y2);
       k2.parapet(-W3, -D3, W3, D3, y2, 0.9, 0.2, ACC);
@@ -8496,14 +8614,14 @@
       const X2 = lin(-13, 13, 5), Z2 = [-8, 0, 8], W3 = 13.6, D3 = 8.6, H2 = 3, s2 = 0.26;
       let y2 = BASE;
       const caps = X2.flatMap((x2) => Z2.map((z2) => [x2, z2]));
-      for (let f2 = 0; f2 < 5; f2++) {
+      for (let f3 = 0; f3 < 5; f3++) {
         k2.floorsY.push(y2);
-        const y1 = y2 + H2 - s2, c2 = 0.5 - 0.025 * f2;
-        for (const [x2, z2] of caps) if (!(x2 > 12 && z2 === 0)) k2.col(x2, z2, y2, y1, c2, c2, { floor: f2 });
-        k2.wall(1, 11.2, -2, 2, y2, y1, 0.24, { floor: f2, m: ACC, edge: CORE, type: "core", cell: 1.7, open: [{ a: -0.6, b: 0.6, y0: 0, y1: 2.2, void: true }] });
-        k2.wall(1, 13.3, -2, 2, y2, y1, 0.24, { floor: f2, out: 1, m: ACC, edge: CORE, type: "core", cell: 1.7 });
-        for (const z2 of [-1, 1]) k2.wall(0, z2 * 1.88, 11.32, 13.18, y2, y1, 0.24, { floor: f2, out: z2, m: ACC, edge: CORE, type: "core", cell: 1.7 });
-        if (f2) {
+        const y1 = y2 + H2 - s2, c2 = 0.5 - 0.025 * f3;
+        for (const [x2, z2] of caps) if (!(x2 > 12 && z2 === 0)) k2.col(x2, z2, y2, y1, c2, c2, { floor: f3 });
+        k2.wall(1, 11.2, -2, 2, y2, y1, 0.24, { floor: f3, m: ACC, edge: CORE, type: "core", cell: 1.7, open: [{ a: -0.6, b: 0.6, y0: 0, y1: 2.2, void: true }] });
+        k2.wall(1, 13.3, -2, 2, y2, y1, 0.24, { floor: f3, out: 1, m: ACC, edge: CORE, type: "core", cell: 1.7 });
+        for (const z2 of [-1, 1]) k2.wall(0, z2 * 1.88, 11.32, 13.18, y2, y1, 0.24, { floor: f3, out: z2, m: ACC, edge: CORE, type: "core", cell: 1.7 });
+        if (f3) {
           const r2 = { floor: 99, cell: 1.7, e: { stiff: 0.4, type: "parapet" } };
           for (const z2 of [-1, 1]) for (let i2 = 0; i2 < 4; i2++) k2.wall(0, z2 * (D3 - 0.09), X2[i2] + c2 / 2, X2[i2 + 1] - c2 / 2, y2, y2 + 0.95, 0.18, { ...r2, out: z2, m: i2 % 2 ? EXT : ACC });
           for (let i2 = 0; i2 < 2; i2++) k2.wall(1, -W3 + 0.09, Z2[i2] + c2 / 2, Z2[i2 + 1] - c2 / 2, y2, y2 + 0.95, 0.18, { ...r2, out: -1 });
@@ -8514,7 +8632,7 @@
           k2.prop("car", x2, y2, z2, k2.r() < 0.5 ? 0 : Math.PI);
         }
         y2 += H2;
-        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps, floor: f2 + 1, t: f2 < 4 ? CORE : CORE, cell: 1.85, side: ACC });
+        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps, floor: f3 + 1, t: f3 < 4 ? CORE : CORE, cell: 1.85, side: ACC });
       }
       k2.floorsY.push(y2);
       k2.parapet(-W3, -D3, W3, D3, y2, 0.95, 0.18);
@@ -8567,17 +8685,17 @@
       const W3 = 5, D3 = 4.2, t2 = 0.3, H2 = 3.2, s2 = 0.22;
       let y2 = BASE;
       const caps = [[0, -0.6]];
-      for (let f2 = 0; f2 < 3; f2++) {
+      for (let f3 = 0; f3 < 3; f3++) {
         k2.floorsY.push(y2);
-        const y1 = y2 + H2 - s2, shop = f2 === 0, o2 = { m: BRICK, edge: BRICK, floor: f2, e: { rho: 2e3, rebar: false }, cell: 1.2 };
+        const y1 = y2 + H2 - s2, shop = f3 === 0, o2 = { m: BRICK, edge: BRICK, floor: f3, e: { rho: 2e3, rebar: false }, cell: 1.2 };
         const wins = (a2, b2, n2) => lin(a2, b2, n2).map((c2) => ({ a: c2 - 0.55, b: c2 + 0.55, y0: 0.9, y1: 2.35, div: 1.2, rows: 2, split: 0.66 }));
         k2.wall(0, D3 - t2 / 2, -W3, W3, y2, y1, t2, { ...o2, out: 1, open: shop ? [{ a: -4.3, b: -1.5, y0: 0.45, y1: 2.45, div: 1.4 }, { a: -0.65, b: 0.65, y0: 0, y1: 2.35, void: true }, { a: 1.5, b: 4.3, y0: 0.45, y1: 2.45, div: 1.4 }] : wins(-3.5, 3.5, 4) });
         k2.wall(0, -D3 + t2 / 2, -W3, W3, y2, y1, t2, { ...o2, out: -1, open: wins(-3.3, 3.3, 3) });
         k2.wall(1, -W3 + t2 / 2, -D3 + t2, D3 - t2, y2, y1, t2, { ...o2, out: -1, open: wins(-2, 2, 2) });
         k2.wall(1, W3 - t2 / 2, -D3 + t2, D3 - t2, y2, y1, t2, { ...o2, out: 1, open: shop ? [{ a: 0.4, b: 3.1, y0: 0.45, y1: 2.45, div: 1.35 }] : wins(-2, 2, 2) });
-        k2.col(0, -0.6, y2, y1, 0.34, 0.34, { floor: f2 });
-        k2.wall(0, -0.6, -W3 + t2, -0.17, y2, y1, 0.18, { floor: f2, e: { rebar: false, stiff: 0.6, rho: 1800 }, open: [{ a: -2.2, b: -1.2, y0: 0, y1: 2.15, void: true }] });
-        if (f2) {
+        k2.col(0, -0.6, y2, y1, 0.34, 0.34, { floor: f3 });
+        k2.wall(0, -0.6, -W3 + t2, -0.17, y2, y1, 0.18, { floor: f3, e: { rebar: false, stiff: 0.6, rho: 1800 }, open: [{ a: -2.2, b: -1.2, y0: 0, y1: 2.15, void: true }] });
+        if (f3) {
           k2.room("living", -W3 + t2, 0, -0.3, D3 - t2, y2);
           k2.room("kitchen", 0.2, 0.2, W3 - t2, D3 - t2, y2);
           k2.room("bed", -W3 + t2, -D3 + t2, -0.3, -0.9, y2);
@@ -8596,7 +8714,7 @@
           k2.boxDecor(SIGN, 0, D3 + 0.06, -1.1, 1.1, y2 + 2.5, y2 + 2.95, 0.1);
         }
         y2 += H2;
-        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps, floor: f2 + 1, side: f2 < 2 ? CORE : BRICK, t: f2 < 2 ? FLOOR : ROOF, b: INT, cell: 1.35 });
+        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps, floor: f3 + 1, side: f3 < 2 ? CORE : BRICK, t: f3 < 2 ? FLOOR : ROOF, b: INT, cell: 1.35 });
       }
       k2.floorsY.push(y2);
       k2.parapet(-W3, -D3, W3, D3, y2, 0.85, 0.25, BRICK);
@@ -8610,32 +8728,32 @@
       const X2 = lin(-12.6, 12.6, 7), Z2 = [-4.9, -0.4, 4.9], W3 = 12.9, D3 = 5.2, H2 = 3.05, s2 = 0.2;
       let y2 = BASE;
       const caps = X2.flatMap((x2) => Z2.map((z2) => [x2, z2]));
-      for (let f2 = 0; f2 < 5; f2++) {
+      for (let f3 = 0; f3 < 5; f3++) {
         k2.floorsY.push(y2);
-        const y1 = y2 + H2 - s2, c2 = 0.46 - 0.03 * f2;
-        for (const x2 of X2) for (const z2 of Z2) k2.col(x2 + (x2 > 12 ? 0 : 0), z2, y2, y1, c2, c2, { floor: f2, mats: Math.abs(z2) > 1 ? { all: EXT } : {} });
+        const y1 = y2 + H2 - s2, c2 = 0.46 - 0.03 * f3;
+        for (const x2 of X2) for (const z2 of Z2) k2.col(x2 + (x2 > 12 ? 0 : 0), z2, y2, y1, c2, c2, { floor: f3, mats: Math.abs(z2) > 1 ? { all: EXT } : {} });
         for (let i2 = 0; i2 < 6; i2++) {
-          const a2 = X2[i2] + c2 / 2, b2 = X2[i2 + 1] - c2 / 2, o2 = { floor: f2, e: light, cell: 1.6 }, door = f2 === 0 && (i2 === 1 || i2 === 4);
+          const a2 = X2[i2] + c2 / 2, b2 = X2[i2 + 1] - c2 / 2, o2 = { floor: f3, e: light, cell: 1.6 }, door = f3 === 0 && (i2 === 1 || i2 === 4);
           if (door) {
             k2.window(0, 4.95, a2, b2, y2, y1, [0, 0, 1], { div: 1.25, rows: 2, split: 0.78 });
           } else if (i2 % 2 === 0) {
             k2.window(0, 4.95, a2, b2, y2 + 0.02, y1, [0, 0, 1], { div: 1.25 });
           } else k2.wall(0, 5, a2, b2, y2, y1, 0.18, { ...o2, out: 1, open: [{ a: a2 + 0.45, b: b2 - 0.45, y0: 0.95, y1: 2.5, div: 1.4 }] });
           k2.wall(0, -5, a2, b2, y2, y1, 0.18, { ...o2, out: -1, open: [{ a: a2 + 0.6, b: a2 + 1.7, y0: 1, y1: 2.4, div: 1.2 }, { a: b2 - 1.7, b: b2 - 0.6, y0: 1, y1: 2.4, div: 1.2 }] });
-          if (i2 > 0 && i2 % 2 === 0) k2.wall(1, X2[i2], Z2[1] + c2 / 2, Z2[2] - c2 / 2, y2, y1, 0.14, { floor: f2, e: light, cell: 1.9 });
-          k2.wall(0, -0.4, a2, b2, y2, y1, 0.12, { floor: f2, e: light, cell: 1.9, open: [{ a: a2 + 1.4, b: a2 + 2.35, y0: 0, y1: 2.15, void: true }] });
-          if (f2 > 0 || !door) k2.room(i2 % 2 ? "living" : "bed", a2, -0.1, b2, 4.7, y2);
-          if (k2.q > 0.7 || i2 % 2) k2.room(["kitchen", "bath", "bed"][(i2 + f2) % 3], a2, -4.7, b2, -0.6, y2);
+          if (i2 > 0 && i2 % 2 === 0) k2.wall(1, X2[i2], Z2[1] + c2 / 2, Z2[2] - c2 / 2, y2, y1, 0.14, { floor: f3, e: light, cell: 1.9 });
+          k2.wall(0, -0.4, a2, b2, y2, y1, 0.12, { floor: f3, e: light, cell: 1.9, open: [{ a: a2 + 1.4, b: a2 + 2.35, y0: 0, y1: 2.15, void: true }] });
+          if (f3 > 0 || !door) k2.room(i2 % 2 ? "living" : "bed", a2, -0.1, b2, 4.7, y2);
+          if (k2.q > 0.7 || i2 % 2) k2.room(["kitchen", "bath", "bed"][(i2 + f3) % 3], a2, -4.7, b2, -0.6, y2);
         }
         for (const x2 of [-1, 1]) {
-          k2.wall(1, x2 * 12.7, Z2[0] + c2 / 2, Z2[1] - c2 / 2, y2, y1, 0.18, { floor: f2, out: x2, e: light, cell: 1.7, m: ACC });
-          k2.wall(1, x2 * 12.7, Z2[1] + c2 / 2, Z2[2] - c2 / 2, y2, y1, 0.18, { floor: f2, out: x2, e: light, cell: 1.7, open: [{ a: 1.6, b: 3, y0: 0.95, y1: 2.4, div: 1.4 }] });
+          k2.wall(1, x2 * 12.7, Z2[0] + c2 / 2, Z2[1] - c2 / 2, y2, y1, 0.18, { floor: f3, out: x2, e: light, cell: 1.7, m: ACC });
+          k2.wall(1, x2 * 12.7, Z2[1] + c2 / 2, Z2[2] - c2 / 2, y2, y1, 0.18, { floor: f3, out: x2, e: light, cell: 1.7, open: [{ a: 1.6, b: 3, y0: 0.95, y1: 2.4, div: 1.4 }] });
         }
         y2 += H2;
-        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps, floor: f2 + 1, t: f2 < 4 ? FLOOR : ROOF, cell: 1.65 });
-        if (f2 < 4) for (const i2 of [0, 2, 4]) {
+        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps, floor: f3 + 1, t: f3 < 4 ? FLOOR : ROOF, cell: 1.65 });
+        if (f3 < 4) for (const i2 of [0, 2, 4]) {
           const a2 = X2[i2] + 0.1, b2 = X2[i2 + 1] - 0.1;
-          k2.slab(a2, D3, b2, D3 + 1.35, y2, s2, { floor: f2 + 1, cell: 1.5, side: ACC, e: { type: "balcony" } });
+          k2.slab(a2, D3, b2, D3 + 1.35, y2, s2, { floor: f3 + 1, cell: 1.5, side: ACC, e: { type: "balcony" } });
           k2.rail(0, D3 + 1.3, a2, b2, y2);
           k2.rail(1, a2 + 0.03, D3 + 0.03, D3 + 1.28, y2);
           k2.rail(1, b2 - 0.03, D3 + 0.03, D3 + 1.28, y2);
@@ -8670,26 +8788,26 @@
       y2 += L2;
       k2.slab(-W3, -D3, W3, D3, y2, 0.6, { caps, floor: 1, side: ACC, cell: 1.75, e: { type: "slab" } });
       const H2 = 3.05, XX = [-8.3, -6.4, -2.15, 2.15, 6.4, 8.3];
-      for (let f2 = 1; f2 <= 5; f2++) {
+      for (let f3 = 1; f3 <= 5; f3++) {
         k2.floorsY.push(y2);
         const y1 = y2 + H2 - s2;
-        for (const x2 of X2) for (const z2 of Z2) k2.col(x2, z2, y2, y1, 0.42, 0.42, { floor: f2 });
+        for (const x2 of X2) for (const z2 of Z2) k2.col(x2, z2, y2, y1, 0.42, 0.42, { floor: f3 });
         for (const z2 of [-1, 1]) for (let i2 = 0; i2 < 5; i2++) {
-          const a2 = i2 ? XX[i2] : -W3, b2 = i2 < 4 ? XX[i2 + 1] : W3, o2 = { floor: f2, out: z2, e: light, cell: 1.6 };
-          if ((i2 + f2) % 2) k2.wall(0, z2 * (D3 - 0.09), a2, b2, y2, y1, 0.18, { ...o2, open: [{ a: a2 + 0.35, b: b2 - 0.35, y0: 0.9, y1: 2.5, div: 1.3 }] });
+          const a2 = i2 ? XX[i2] : -W3, b2 = i2 < 4 ? XX[i2 + 1] : W3, o2 = { floor: f3, out: z2, e: light, cell: 1.6 };
+          if ((i2 + f3) % 2) k2.wall(0, z2 * (D3 - 0.09), a2, b2, y2, y1, 0.18, { ...o2, open: [{ a: a2 + 0.35, b: b2 - 0.35, y0: 0.9, y1: 2.5, div: 1.3 }] });
           else k2.wall(0, z2 * (D3 - 0.09), a2, b2, y2, y1, 0.18, { ...o2, open: b2 - a2 > 3 ? [{ a: a2 + 0.3, b: b2 - 0.3, y0: 0.12, y1: 2.55, div: 1.3 }] : [{ a: a2 + 0.45, b: b2 - 0.45, y0: 0.9, y1: 2.5 }] });
         }
-        for (const x2 of [-1, 1]) k2.wall(1, x2 * (W3 - 0.09), -D3 + 0.18, D3 - 0.18, y2, y1, 0.18, { floor: f2, out: x2, e: light, cell: 1.7, m: f2 % 2 ? EXT : ACC, open: [{ a: -3.4, b: -1.6, y0: 0.9, y1: 2.5 }, { a: 1.6, b: 3.4, y0: 0.9, y1: 2.5 }] });
-        k2.wall(0, 0, -W3 + 0.18, W3 - 0.18, y2, y1, 0.13, { floor: f2, e: light, cell: 1.9, open: [-6, -1, 4.5].map((a2) => ({ a: a2, b: a2 + 1, y0: 0, y1: 2.15, void: true })) });
-        k2.wall(1, 0, 0.07, D3 - 0.18, y2, y1, 0.13, { floor: f2, e: light, cell: 1.9 });
+        for (const x2 of [-1, 1]) k2.wall(1, x2 * (W3 - 0.09), -D3 + 0.18, D3 - 0.18, y2, y1, 0.18, { floor: f3, out: x2, e: light, cell: 1.7, m: f3 % 2 ? EXT : ACC, open: [{ a: -3.4, b: -1.6, y0: 0.9, y1: 2.5 }, { a: 1.6, b: 3.4, y0: 0.9, y1: 2.5 }] });
+        k2.wall(0, 0, -W3 + 0.18, W3 - 0.18, y2, y1, 0.13, { floor: f3, e: light, cell: 1.9, open: [-6, -1, 4.5].map((a2) => ({ a: a2, b: a2 + 1, y0: 0, y1: 2.15, void: true })) });
+        k2.wall(1, 0, 0.07, D3 - 0.18, y2, y1, 0.13, { floor: f3, e: light, cell: 1.9 });
         const R2 = ["living", "bed", "kitchen", "bath"];
         for (let i2 = 0; i2 < 4; i2++) {
           const a2 = -W3 + 0.3 + i2 * 4.2;
-          k2.room(R2[(i2 + f2) % 4], a2, 0.15, a2 + 4, D3 - 0.25, y2);
-          if (k2.q > 0.7 || i2 % 2) k2.room(R2[(i2 + f2 + 2) % 4], a2, -D3 + 0.25, a2 + 4, -0.15, y2);
+          k2.room(R2[(i2 + f3) % 4], a2, 0.15, a2 + 4, D3 - 0.25, y2);
+          if (k2.q > 0.7 || i2 % 2) k2.room(R2[(i2 + f3 + 2) % 4], a2, -D3 + 0.25, a2 + 4, -0.15, y2);
         }
         y2 += H2;
-        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps, floor: f2 + 1, t: f2 < 5 ? FLOOR : ROOF, cell: 1.6 });
+        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps, floor: f3 + 1, t: f3 < 5 ? FLOOR : ROOF, cell: 1.6 });
       }
       k2.floorsY.push(y2);
       k2.parapet(-W3, -D3, W3, D3, y2, 0.75, 0.18);
@@ -8705,21 +8823,21 @@
       let y2 = BASE;
       const caps = [];
       for (const x2 of X2) for (const z2 of Z2) if (Math.abs(x2) > 3 || Math.abs(z2) > 3) caps.push([x2, z2]);
-      for (let f2 = 0; f2 < 9; f2++) {
-        const H2 = f2 ? 3.4 : 4.3;
+      for (let f3 = 0; f3 < 9; f3++) {
+        const H2 = f3 ? 3.4 : 4.3;
         k2.floorsY.push(y2);
-        const y1 = y2 + H2 - s2, c2 = 0.58 - 0.025 * f2;
-        for (const [x2, z2] of caps) k2.col(x2, z2, y2, y1, c2, c2, { floor: f2 });
-        k2.wall(0, -1.9, -2.6, 2.6, y2, y1, 0.26, { floor: f2, m: CORE, edge: CORE, type: "core", cell: 1.6 });
-        k2.wall(0, 1.9, -2.6, 2.6, y2, y1, 0.26, { floor: f2, m: CORE, edge: CORE, type: "core", cell: 1.6, open: [{ a: -0.7, b: 0.7, y0: 0, y1: 2.3, void: true }] });
-        for (const x2 of [-1, 1]) k2.wall(1, x2 * 2.47, -1.77, 1.77, y2, y1, 0.26, { floor: f2, m: CORE, edge: CORE, type: "core", cell: 1.6 });
-        const g2 = { div: 1.72, rows: 2, split: f2 ? 0.27 : 0.72 };
+        const y1 = y2 + H2 - s2, c2 = 0.58 - 0.025 * f3;
+        for (const [x2, z2] of caps) k2.col(x2, z2, y2, y1, c2, c2, { floor: f3 });
+        k2.wall(0, -1.9, -2.6, 2.6, y2, y1, 0.26, { floor: f3, m: CORE, edge: CORE, type: "core", cell: 1.6 });
+        k2.wall(0, 1.9, -2.6, 2.6, y2, y1, 0.26, { floor: f3, m: CORE, edge: CORE, type: "core", cell: 1.6, open: [{ a: -0.7, b: 0.7, y0: 0, y1: 2.3, void: true }] });
+        for (const x2 of [-1, 1]) k2.wall(1, x2 * 2.47, -1.77, 1.77, y2, y1, 0.26, { floor: f3, m: CORE, edge: CORE, type: "core", cell: 1.6 });
+        const g2 = { div: 1.72, rows: 2, split: f3 ? 0.27 : 0.72 };
         for (const z2 of [-1, 1]) k2.window(0, z2 * (D3 + 0.03), -W3, W3, y2 + 0.02, y1 + 0.02, [0, 0, z2], g2);
         for (const x2 of [-1, 1]) k2.window(1, x2 * (W3 + 0.03), -D3, D3, y2 + 0.02, y1 + 0.02, [x2, 0, 0], g2);
-        if (f2) {
+        if (f3) {
           k2.room("office", -7, 2.6, 7, 5.6, y2);
-          if (k2.q > 0.7 || f2 % 2) k2.room("office", -7, -5.6, 7, -2.6, y2);
-          if (f2 % 2) k2.room("office", -7, -1.6, -3, 1.6, y2);
+          if (k2.q > 0.7 || f3 % 2) k2.room("office", -7, -5.6, 7, -2.6, y2);
+          if (f3 % 2) k2.room("office", -7, -1.6, -3, 1.6, y2);
           else k2.room("living", 3.2, -1.7, 7.2, 1.7, y2);
         } else {
           k2.prop("desk", 4.4, y2, 3.6, 0);
@@ -8728,7 +8846,7 @@
           for (const x2 of [-6.4, 6.4]) k2.prop("plant", x2, y2, 5.2);
         }
         y2 += H2;
-        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps, floor: f2 + 1, t: f2 < 8 ? FLOOR : ROOF, cell: 1.75, side: ACC });
+        k2.slab(-W3, -D3, W3, D3, y2, s2, { caps, floor: f3 + 1, t: f3 < 8 ? FLOOR : ROOF, cell: 1.75, side: ACC });
         for (const z2 of [-1, 1]) k2.boxDecor(ACC, 0, z2 * (D3 + 0.09), -W3 - 0.14, W3 + 0.14, y2 - s2 - 0.12, y2 + 0.14, 0.1);
         for (const x2 of [-1, 1]) k2.boxDecor(ACC, 1, x2 * (W3 + 0.09), -D3 - 0.14, D3 + 0.14, y2 - s2 - 0.12, y2 + 0.14, 0.1);
       }
@@ -8751,26 +8869,26 @@
       let y2 = BASE;
       const caps = [];
       for (const x2 of X2) for (const z2 of X2) if (x2 || z2) caps.push([x2, z2]);
-      for (let f2 = 0; f2 < 19; f2++) {
-        const H2 = f2 ? 3.05 : 4.2;
+      for (let f3 = 0; f3 < 19; f3++) {
+        const H2 = f3 ? 3.05 : 4.2;
         k2.floorsY.push(y2);
-        const y1 = y2 + H2 - s2, c2 = 0.62 - 0.017 * f2;
-        for (const [x2, z2] of caps) k2.col(x2, z2, y2, y1, c2, c2, { floor: f2, mats: { all: EXT } });
-        for (const z2 of [-1, 1]) k2.wall(0, z2 * 1.1, -1.25, 1.25, y2, y1, 0.2, { floor: f2, m: CORE, edge: CORE, type: "core", cell: 1.75, ...z2 > 0 ? { open: [{ a: -0.5, b: 0.5, y0: 0, y1: 2.2, void: true }] } : {} });
-        for (const x2 of [-1, 1]) k2.wall(1, x2 * 1.15, -1, 1, y2, y1, 0.2, { floor: f2, m: CORE, edge: CORE, type: "core", cell: 1.75 });
+        const y1 = y2 + H2 - s2, c2 = 0.62 - 0.017 * f3;
+        for (const [x2, z2] of caps) k2.col(x2, z2, y2, y1, c2, c2, { floor: f3, mats: { all: EXT } });
+        for (const z2 of [-1, 1]) k2.wall(0, z2 * 1.1, -1.25, 1.25, y2, y1, 0.2, { floor: f3, m: CORE, edge: CORE, type: "core", cell: 1.75, ...z2 > 0 ? { open: [{ a: -0.5, b: 0.5, y0: 0, y1: 2.2, void: true }] } : {} });
+        for (const x2 of [-1, 1]) k2.wall(1, x2 * 1.15, -1, 1, y2, y1, 0.2, { floor: f3, m: CORE, edge: CORE, type: "core", cell: 1.75 });
         for (const q2 of [-1, 1]) for (let i2 = 0; i2 < 2; i2++) {
-          const a2 = X2[i2] + c2 / 2, b2 = X2[i2 + 1] - c2 / 2, solid = (f2 + i2 + (q2 > 0)) % 3 === 0 && f2 > 0, v2 = { floor: f2, out: q2, e: light, cell: 1.7, m: solid ? ACC : EXT, open: [{ a: a2 + 0.05, b: b2 - 0.05, y0: f2 ? 0.85 : 0.1, y1: f2 ? 2.55 : 3.5, div: 1.5 }] };
+          const a2 = X2[i2] + c2 / 2, b2 = X2[i2 + 1] - c2 / 2, solid = (f3 + i2 + (q2 > 0)) % 3 === 0 && f3 > 0, v2 = { floor: f3, out: q2, e: light, cell: 1.7, m: solid ? ACC : EXT, open: [{ a: a2 + 0.05, b: b2 - 0.05, y0: f3 ? 0.85 : 0.1, y1: f3 ? 2.55 : 3.5, div: 1.5 }] };
           k2.wall(0, q2 * (W3 - 0.1), a2, b2, y2, y1, 0.18, v2);
           k2.wall(1, q2 * (W3 - 0.1), a2, b2, y2, y1, 0.18, v2);
         }
         const R2 = ["living", "bed", "kitchen"];
-        if (k2.q > 0.7 || f2 % 2) {
-          k2.room(R2[f2 % 3], -3.6, 1.35, -0.3, 3.7, y2);
+        if (k2.q > 0.7 || f3 % 2) {
+          k2.room(R2[f3 % 3], -3.6, 1.35, -0.3, 3.7, y2);
         }
-        k2.room(R2[(f2 + 1) % 3], 0.3, -3.7, 3.6, -1.35, y2);
+        k2.room(R2[(f3 + 1) % 3], 0.3, -3.7, 3.6, -1.35, y2);
         y2 += H2;
-        k2.slab(-W3, -W3, W3, W3, y2, s2, { caps, floor: f2 + 1, t: f2 < 18 ? FLOOR : ROOF, cell: 1.6 });
-        if (f2 % 6 === 5) for (const q2 of [-1, 1]) {
+        k2.slab(-W3, -W3, W3, W3, y2, s2, { caps, floor: f3 + 1, t: f3 < 18 ? FLOOR : ROOF, cell: 1.6 });
+        if (f3 % 6 === 5) for (const q2 of [-1, 1]) {
           k2.boxDecor(ACC, 0, q2 * (W3 + 0.08), -W3 - 0.16, W3 + 0.16, y2 - 0.3, y2 + 0.12, 0.16);
           k2.boxDecor(ACC, 1, q2 * (W3 + 0.08), -W3, W3, y2 - 0.3, y2 + 0.12, 0.16);
         }
@@ -9026,19 +9144,19 @@
         const F0 = kt * dx + dn * n0, F1 = kt * dy + dn * n1, F2 = kt * dz + dn * n2;
         const t3 = g2[o2 + 3], t4 = g2[o2 + 4], t5 = g2[o2 + 5], t6 = g2[o2 + 6], t7 = g2[o2 + 7], t8 = g2[o2 + 8];
         const m1 = g2[o2 + 17] * s2 * (r0 * t3 + r1 * t4 + r2 * t5), m2 = g2[o2 + 18] * s2 * (r0 * t6 + r1 * t7 + r2 * t8), m3 = g2[o2 + 19] * s2 * (r0 * n0 + r1 * n1 + r2 * n2);
-        const M0 = m1 * t3 + m2 * t6 + m3 * n0, M1 = m1 * t4 + m2 * t7 + m3 * n1, M2 = m1 * t5 + m2 * t8 + m3 * n2;
+        const M0 = m1 * t3 + m2 * t6 + m3 * n0, M1 = m1 * t4 + m2 * t7 + m3 * n1, M22 = m1 * t5 + m2 * t8 + m3 * n2;
         y2[a2] -= F0;
         y2[a2 + 1] -= F1;
         y2[a2 + 2] -= F2;
         y2[a2 + 3] -= a1 * F2 - a22 * F1 + M0;
         y2[a2 + 4] -= a22 * F0 - a0 * F2 + M1;
-        y2[a2 + 5] -= a0 * F1 - a1 * F0 + M2;
+        y2[a2 + 5] -= a0 * F1 - a1 * F0 + M22;
         y2[b2] += F0;
         y2[b2 + 1] += F1;
         y2[b2 + 2] += F2;
         y2[b2 + 3] += b1 * F2 - b22 * F1 + M0;
         y2[b2 + 4] += b22 * F0 - b0 * F2 + M1;
-        y2[b2 + 5] += b0 * F1 - b1 * F0 + M2;
+        y2[b2 + 5] += b0 * F1 - b1 * F0 + M22;
       }
     }
     /** exact 6x6 diagonal block, inverted */
@@ -9072,7 +9190,7 @@
     }
     /** iterate on nodes/bonds; restart=true rebuilds the residual. Returns relative residual. */
     solve(nodes, nn, bonds, nb, iters, restart, st = this) {
-      const { u: u2, f: f2, r: r2, z: z2, p: p2, q: q2, pre, fixed } = this;
+      const { u: u3, f: f3, r: r2, z: z2, p: p2, q: q2, pre, fixed } = this;
       let rz = st.rz || 0;
       if (restart) {
         for (let k2 = 0; k2 < nn; k2++) {
@@ -9081,13 +9199,13 @@
           const o2 = i2 * 6;
           q2[o2] = q2[o2 + 1] = q2[o2 + 2] = q2[o2 + 3] = q2[o2 + 4] = q2[o2 + 5] = 0;
         }
-        this.mul(bonds, nb, u2, q2);
+        this.mul(bonds, nb, u3, q2);
         rz = 0;
         let ff = 0;
         for (let k2 = 0; k2 < nn; k2++) {
           const i2 = nodes[k2], o2 = i2 * 6;
           for (let d2 = 0; d2 < 6; d2++) {
-            r2[o2 + d2] = fixed[i2] ? 0 : f2[o2 + d2] - q2[o2 + d2];
+            r2[o2 + d2] = fixed[i2] ? 0 : f3[o2 + d2] - q2[o2 + d2];
           }
           this.apply(i2);
           for (let d2 = 0; d2 < 6; d2++) {
@@ -9101,8 +9219,8 @@
           const o2 = i2 * 6, P2 = i2 * 36;
           for (let a2 = 0; a2 < 6; a2++) {
             let v2 = 0;
-            for (let b2 = 0; b2 < 6; b2++) v2 += pre[P2 + a2 * 6 + b2] * f2[o2 + b2];
-            ff += v2 * f2[o2 + a2];
+            for (let b2 = 0; b2 < 6; b2++) v2 += pre[P2 + a2 * 6 + b2] * f3[o2 + b2];
+            ff += v2 * f3[o2 + a2];
           }
         }
         st.ff = ff || 1e-30;
@@ -9127,12 +9245,12 @@
           const i2 = nodes[k2], o2 = i2 * 6;
           if (fixed[i2]) continue;
           for (let d2 = o2; d2 < o2 + 6; d2++) {
-            u2[d2] += al * p2[d2];
+            u3[d2] += al * p2[d2];
             r2[d2] -= al * q2[d2];
           }
-          const P2 = i2 * 36, r0 = r2[o2], r1 = r2[o2 + 1], r22 = r2[o2 + 2], r3 = r2[o2 + 3], r4 = r2[o2 + 4], r5 = r2[o2 + 5];
+          const P2 = i2 * 36, r0 = r2[o2], r1 = r2[o2 + 1], r22 = r2[o2 + 2], r3 = r2[o2 + 3], r42 = r2[o2 + 4], r5 = r2[o2 + 5];
           for (let a2 = 0; a2 < 6; a2++) {
-            const w2 = P2 + a2 * 6, v2 = pre[w2] * r0 + pre[w2 + 1] * r1 + pre[w2 + 2] * r22 + pre[w2 + 3] * r3 + pre[w2 + 4] * r4 + pre[w2 + 5] * r5;
+            const w2 = P2 + a2 * 6, v2 = pre[w2] * r0 + pre[w2 + 1] * r1 + pre[w2 + 2] * r22 + pre[w2 + 3] * r3 + pre[w2 + 4] * r42 + pre[w2 + 5] * r5;
             z2[o2 + a2] = v2;
             rn += v2 * r2[o2 + a2];
           }
@@ -9259,7 +9377,7 @@
         const r2 = Math.cbrt(S2.vol[i2]) * 2.2 + max;
         if (Math.abs(c2[i2 * 3] - p2[0]) > r2 || Math.abs(c2[i2 * 3 + 1] - p2[1]) > r2 || Math.abs(c2[i2 * 3 + 2] - p2[2]) > r2) continue;
         let d2 = -1e9;
-        for (const f2 of m2.poly[i2].f) d2 = Math.max(d2, f2.n[0] * p2[0] + f2.n[1] * p2[1] + f2.n[2] * p2[2] - f2.d);
+        for (const f3 of m2.poly[i2].f) d2 = Math.max(d2, f3.n[0] * p2[0] + f3.n[1] * p2[1] + f3.n[2] * p2[2] - f3.d);
         d2 = Math.abs(d2) + (m2.els[m2.eid[i2]].infill ? 0.12 : 0);
         if (d2 < bd) {
           bd = d2;
@@ -9300,8 +9418,8 @@
         const c2 = m2.S.c, k2 = i2 * 3, x2 = c2[k2] - o2[0], y2 = c2[k2 + 1] - o2[1], z2 = c2[k2 + 2] - o2[2], t2 = x2 * d2[0] + y2 * d2[1] + z2 * d2[2], r2 = Math.cbrt(m2.S.vol[i2]) * 2.5 + 0.2;
         if (x2 * x2 + y2 * y2 + z2 * z2 - t2 * t2 > r2 * r2) continue;
         let t0 = -1e9, t1 = 1e9, n2 = null;
-        for (const f2 of m2.poly[i2].f) {
-          const q2 = f2.n[0] * d2[0] + f2.n[1] * d2[1] + f2.n[2] * d2[2], w2 = f2.d - (f2.n[0] * o2[0] + f2.n[1] * o2[1] + f2.n[2] * o2[2]);
+        for (const f3 of m2.poly[i2].f) {
+          const q2 = f3.n[0] * d2[0] + f3.n[1] * d2[1] + f3.n[2] * d2[2], w2 = f3.d - (f3.n[0] * o2[0] + f3.n[1] * o2[1] + f3.n[2] * o2[2]);
           if (Math.abs(q2) < 1e-9) {
             if (w2 < 0) {
               t0 = 1e9;
@@ -9313,7 +9431,7 @@
           if (q2 < 0) {
             if (v2 > t0) {
               t0 = v2;
-              n2 = f2.n;
+              n2 = f3.n;
             }
           } else if (v2 < t1) t1 = v2;
         }
@@ -9327,11 +9445,11 @@
     }
     /** resolve a tap to a list of {cid,p,n} */
     targets(m2) {
-      const M2 = this.m, h2 = M2.cast(m2.o, norm(m2.d), 400, true, true);
+      const M3 = this.m, h2 = M3.cast(m2.o, norm(m2.d), 400, true, true);
       if (!h2 || h2.node <= 0) return null;
-      const rp = M2.toChunk(h2.node, h2.p), q2 = M2.slots[h2.slot].q, rn = norm(irot(q2, h2.n)), hit = { cid: h2.node, p: rp, n: rn };
+      const rp = M3.toChunk(h2.node, h2.p), q2 = M3.slots[h2.slot].q, rn = norm(irot(q2, h2.n)), hit = { cid: h2.node, p: rp, n: rn };
       if (h2.slot) return [hit];
-      const spread = m2.spread || "one", E2 = M2.els[M2.eid[h2.node]], f0 = this.floorOf(rp[1]), rel = rp[1] - (this.lv[f0] || 0);
+      const spread = m2.spread || "one", E2 = M3.els[M3.eid[h2.node]], f0 = this.floorOf(rp[1]), rel = rp[1] - (this.lv[f0] || 0);
       let base = [];
       const side = Math.abs(rn[1]) > 0.7 ? null : rn;
       let [a2, b2, c2, d2] = this.box, cx = (a2 + b2) / 2, cz = (c2 + d2) / 2;
@@ -9364,9 +9482,9 @@
       else if (spread === "oct") sym([[0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1], [1, 1, 1], [1, -1, 1], [1, 1, -1], [1, -1, -1]]);
       const fl = this.floors(m2.floors || "this", f0, m2.every), out = [];
       if (base.length) {
-        for (const f2 of fl) for (const t2 of base) {
-          const dy = (this.lv[f2] || 0) - (this.lv[f0] || 0);
-          if (t2 === hit && f2 === f0) {
+        for (const f3 of fl) for (const t2 of base) {
+          const dy = (this.lv[f3] || 0) - (this.lv[f0] || 0);
+          if (t2 === hit && f3 === f0) {
             out.push(hit);
             continue;
           }
@@ -9380,9 +9498,9 @@
           }
           if (s2) out.push(s2);
         }
-      } else for (const f2 of fl) {
-        const y2 = (this.lv[f2] || 0) + rel;
-        for (const e2 of this.pattern(spread, f2, rp, side)) out.push(this.onEl(e2, spread === "row" ? side : null, Math.abs(rn[1]) > 0.7 ? void 0 : y2));
+      } else for (const f3 of fl) {
+        const y2 = (this.lv[f3] || 0) + rel;
+        for (const e2 of this.pattern(spread, f3, rp, side)) out.push(this.onEl(e2, spread === "row" ? side : null, Math.abs(rn[1]) > 0.7 ? void 0 : y2));
       }
       return this.uniq(out);
     }
@@ -9404,15 +9522,15 @@
       const n2 = this.nf;
       let l2 = [];
       if (mode === "this") l2 = [f0];
-      else if (mode === "up") for (let f2 = f0; f2 < n2; f2++) l2.push(f2);
-      else if (mode === "low3") l2 = [0, 1, 2].filter((f2) => f2 < n2);
-      else if (mode === "alt") for (let f2 = f0 % 2; f2 < n2; f2 += 2) l2.push(f2);
-      else for (let f2 = 0; f2 < n2; f2++) l2.push(f2);
+      else if (mode === "up") for (let f3 = f0; f3 < n2; f3++) l2.push(f3);
+      else if (mode === "low3") l2 = [0, 1, 2].filter((f3) => f3 < n2);
+      else if (mode === "alt") for (let f3 = f0 % 2; f3 < n2; f3 += 2) l2.push(f3);
+      else for (let f3 = 0; f3 < n2; f3++) l2.push(f3);
       if (every > 1) l2 = l2.filter((_2, i2) => i2 % every === 0);
       return l2;
     }
-    pattern(kind, f2, rp, side) {
-      let S2 = this.el.filter((e2) => e2.floor === f2);
+    pattern(kind, f3, rp, side) {
+      let S2 = this.el.filter((e2) => e2.floor === f3);
       if (!S2.length) return [];
       const core = S2.filter((e2) => e2.type === "core"), sup = ring(S2.filter((e2) => e2.type !== "core"));
       if (kind === "corners") {
@@ -9441,7 +9559,7 @@
       if (kind === "columns") return sup.length ? sup : S2;
       if (kind === "core") {
         const src = core.length ? core : sup;
-        if (!rp) return core.length ? core : this.pattern("corners", f2);
+        if (!rp) return core.length ? core : this.pattern("corners", f3);
         if (!core.length) {
           let q3 = null, bd2 = 1e9;
           for (const e2 of src) {
@@ -9502,8 +9620,8 @@
     }
     fill(m2) {
       const out = [], mode = m2.mode || "columns", max = mode === "max", fl = this.floors(m2.floors || "all", 0, 0);
-      for (const f2 of fl) for (const e2 of this.pattern(max ? "all" : mode, f2, null, null)) out.push(this.onEl(e2));
-      if (max) for (const f2 of fl) for (const e2 of this.pattern("all", f2, null, null)) {
+      for (const f3 of fl) for (const e2 of this.pattern(max ? "all" : mode, f3, null, null)) out.push(this.onEl(e2));
+      if (max) for (const f3 of fl) for (const e2 of this.pattern("all", f3, null, null)) {
         if (out.length > MAXC * 1.3) break;
         const n2 = e2.hi[0] - e2.lo[0] < e2.hi[2] - e2.lo[2] * 1.01 ? [1, 0, 0] : [0, 0, 1];
         out.push(this.onEl(e2, n2, e2.hi[1] - 0.6));
@@ -9511,10 +9629,10 @@
       }
       if (!this.put(this.uniq(out), m2.size ?? 0.5, m2.g || 1)) this.m.emit({ e: "miss" });
     }
-    drop(f2) {
+    drop(f3) {
       const m2 = this.m;
       m2.c4 = m2.c4.filter((c2) => {
-        if (!f2(c2)) return true;
+        if (!f3(c2)) return true;
         m2.emit({ e: "c4off", id: c2.id });
         return false;
       });
@@ -9529,12 +9647,12 @@
       this.drop((c2) => !g2 || c2.g === g2);
     }
     pick(m2) {
-      const M2 = this.m, d2 = norm(m2.d);
+      const M3 = this.m, d2 = norm(m2.d);
       let b2 = null, bd = 1e9;
-      for (const c2 of M2.c4) {
-        const i2 = M2.resolve(c2.cid);
-        if (!M2.flag[i2]) continue;
-        const p2 = M2.fromChunk(i2, c2.p), x2 = p2.map((v2, k2) => v2 - m2.o[k2]), t2 = x2[0] * d2[0] + x2[1] * d2[1] + x2[2] * d2[2];
+      for (const c2 of M3.c4) {
+        const i2 = M3.resolve(c2.cid);
+        if (!M3.flag[i2]) continue;
+        const p2 = M3.fromChunk(i2, c2.p), x2 = p2.map((v2, k2) => v2 - m2.o[k2]), t2 = x2[0] * d2[0] + x2[1] * d2[1] + x2[2] * d2[2];
         if (t2 < 0) continue;
         const e2 = Math.sqrt(Math.max(0, x2[0] ** 2 + x2[1] ** 2 + x2[2] ** 2 - t2 * t2)), lim = Math.min(0.8, Math.max(0.3, t2 * 0.05));
         if (e2 < lim && e2 + t2 * 0.02 < bd) {
@@ -9543,17 +9661,17 @@
         }
       }
       if (!b2) {
-        M2.emit({ e: "miss" });
+        M3.emit({ e: "miss" });
         return;
       }
       if (m2.action === "remove") this.drop((c2) => c2 === b2);
       else {
         b2.g = m2.g || 1;
-        M2.emit({ e: "c4g", id: b2.id, g: b2.g });
+        M3.emit({ e: "c4g", id: b2.id, g: b2.g });
       }
     }
     group(m2) {
-      const M2 = this.m, l2 = M2.c4, n2 = Math.max(1, Math.min(8, m2.n || 4));
+      const M3 = this.m, l2 = M3.c4, n2 = Math.max(1, Math.min(8, m2.n || 4));
       if (!l2.length) return;
       const K2 = { floorsUp: (c2) => this.floorOf(c2.p[1]), floorsDown: (c2) => -this.floorOf(c2.p[1]), left: (c2) => c2.p[0], front: (c2) => -c2.p[2], inout: (c2) => Math.hypot(c2.p[0], c2.p[2]), outin: (c2) => -Math.hypot(c2.p[0], c2.p[2]), one: () => 0 }[m2.by] || (() => 0);
       const v2 = l2.map(K2), lo = Math.min(...v2), hi = Math.max(...v2), dis = [...new Set(v2.map((x2) => +x2.toFixed(2)))].sort((a2, b2) => a2 - b2);
@@ -9561,14 +9679,14 @@
         const g2 = hi - lo < 1e-6 ? 1 : dis.length <= n2 ? dis.indexOf(+v2[i2].toFixed(2)) + 1 : Math.min(n2, 1 + Math.floor((v2[i2] - lo) / (hi - lo + 1e-6) * n2));
         if (g2 !== c2.g) {
           c2.g = g2;
-          M2.emit({ e: "c4g", id: c2.id, g: g2 });
+          M3.emit({ e: "c4g", id: c2.id, g: g2 });
         }
       });
     }
     boom(m2) {
-      const M2 = this.m, D3 = m2.delays, by = /* @__PURE__ */ new Map();
+      const M3 = this.m, D3 = m2.delays, by = /* @__PURE__ */ new Map();
       const stay = [];
-      for (const c2 of M2.c4) {
+      for (const c2 of M3.c4) {
         const t2 = D3 ? D3[c2.g] : 0;
         if (t2 === void 0 || t2 === null) {
           stay.push(c2);
@@ -9578,9 +9696,9 @@
         if (!a2) by.set(c2.g, a2 = []);
         a2.push(c2);
       }
-      M2.c4 = stay;
+      M3.c4 = stay;
       for (const [g2, a2] of by) {
-        const t0 = M2.time + (D3 ? +D3[g2] : 0);
+        const t0 = M3.time + (D3 ? +D3[g2] : 0);
         let gap = m2.stagger || 0;
         if (gap * a2.length > 6) gap = 6 / a2.length;
         a2.forEach((c2, i2) => this.q.push({ t: t0 + i2 * gap, c: c2, g: g2, first: i2 === 0 }));
@@ -9732,11 +9850,11 @@
           const j2 = S2.ba[e2] === i2 ? S2.bb[e2] : S2.ba[e2];
           if (j2 && m2.eid[j2] === m2.eid[i2]) list.push(j2);
         }
-        const f2 = F2 / list.length * (1 / 60) / 0.14;
+        const f3 = F2 / list.length * (1 / 60) / 0.14;
         for (const j2 of list) {
-          m2.ext[j2 * 3] += n2[0] * f2;
-          m2.ext[j2 * 3 + 1] += n2[1] * f2;
-          m2.ext[j2 * 3 + 2] += n2[2] * f2;
+          m2.ext[j2 * 3] += n2[0] * f3;
+          m2.ext[j2 * 3 + 1] += n2[1] * f3;
+          m2.ext[j2 * 3 + 2] += n2[2] * f3;
         }
         m2.extHot = 1;
       } else {
@@ -9830,17 +9948,17 @@
       this.bk = null;
     }
     start() {
-      const M2 = this.M = CAP[this.m.info && Object.keys(CAP).find((k2) => this.m.qname === k2)] || CAP.med;
-      this.cap = M2 + 400;
-      const C2 = this.cap, f2 = (k2) => new Float32Array(C2 * k2);
-      this.p = f2(3);
-      this.q = f2(3);
-      this.v = f2(3);
-      this.sent = f2(4);
-      this.foam = f2(1);
-      this.rho = f2(1);
-      this.lam = f2(1);
-      this.g = f2(3);
+      const M3 = this.M = CAP[this.m.info && Object.keys(CAP).find((k2) => this.m.qname === k2)] || CAP.med;
+      this.cap = M3 + 400;
+      const C2 = this.cap, f3 = (k2) => new Float32Array(C2 * k2);
+      this.p = f3(3);
+      this.q = f3(3);
+      this.v = f3(3);
+      this.sent = f3(4);
+      this.foam = f3(1);
+      this.rho = f3(1);
+      this.lam = f3(1);
+      this.g = f3(3);
       this.n = 0;
       this.nn = new Uint8Array(C2);
       this.pairs = new Int32Array(C2 * 60);
@@ -9863,11 +9981,11 @@
       this.eta = new Float32Array(N2 * N2);
       const pl = this.m.poly[0];
       let a2 = 1e9, b2 = -1e9, c2 = 1e9, d2 = -1e9;
-      for (const f3 of pl.f) for (let i2 = 0; i2 < f3.v.length; i2 += 3) {
-        a2 = Math.min(a2, f3.v[i2]);
-        b2 = Math.max(b2, f3.v[i2]);
-        c2 = Math.min(c2, f3.v[i2 + 2]);
-        d2 = Math.max(d2, f3.v[i2 + 2]);
+      for (const f4 of pl.f) for (let i2 = 0; i2 < f4.v.length; i2 += 3) {
+        a2 = Math.min(a2, f4.v[i2]);
+        b2 = Math.max(b2, f4.v[i2]);
+        c2 = Math.min(c2, f4.v[i2 + 2]);
+        d2 = Math.max(d2, f4.v[i2 + 2]);
       }
       this.foot = [a2, b2, c2, d2];
       for (let j2 = 0; j2 < N2; j2++) for (let i2 = 0; i2 < N2; i2++) {
@@ -9902,18 +10020,18 @@
       }
       if (!this.on) this.start();
       this.draining = 0;
-      const d2 = norm3(c2.d), h2 = m2.cast(c2.o, d2), t2 = h2 ? h2.p : [0, 0, 0], [a2, b2, e2, f2] = this.foot;
+      const d2 = norm3(c2.d), h2 = m2.cast(c2.o, d2), t2 = h2 ? h2.p : [0, 0, 0], [a2, b2, e2, f3] = this.foot;
       let dir = [t2[0] - c2.o[0], 0, t2[2] - c2.o[2]];
       dir = Math.hypot(...dir) < 1 ? [-0.7, 0, -0.7] : norm3(dir);
       const V2 = 400 + 2200 * Math.pow(Math.max(0, Math.min(1, c2.size ?? 0.5)), 1.3), R2 = Math.cbrt(V2 / (Math.PI * 1.6 * 0.9)), H2 = 1.6 * R2;
       let D3 = 8;
-      const at = () => [t2[0] - dir[0] * D3, 0, t2[2] - dir[2] * D3];
+      const at2 = () => [t2[0] - dir[0] * D3, 0, t2[2] - dir[2] * D3];
       for (; D3 < 60; D3 += 0.5) {
-        const p3 = at();
-        if (p3[0] < a2 - R2 - 6 || p3[0] > b2 + R2 + 6 || p3[2] < e2 - R2 - 6 || p3[2] > f2 + R2 + 6) break;
+        const p3 = at2();
+        if (p3[0] < a2 - R2 - 6 || p3[0] > b2 + R2 + 6 || p3[2] < e2 - R2 - 6 || p3[2] > f3 + R2 + 6) break;
       }
       D3 = Math.max(D3, 20);
-      const p2 = at();
+      const p2 = at2();
       p2[0] = Math.max(WALL + R2 + 1, Math.min(50, p2[0]));
       p2[2] = Math.max(WALL + R2 + 1, Math.min(50, p2[2]));
       dir = norm3([t2[0] - p2[0], 0, t2[2] - p2[2]]);
@@ -9994,13 +10112,13 @@
       for (let b2 = -1; b2 <= 1; b2++) for (let a2 = -1; a2 <= 1; a2++) {
         const q2 = c2 + b2 * N2 + a2, ii = c2 % N2 + a2;
         if (q2 < 0 || q2 >= N2 * N2 || ii < 0 || ii >= N2 || this.bed[q2] > 50) continue;
-        const u2 = (a2 ? 0.5 : 1) * (b2 ? 0.5 : 1);
-        W3.push([q2, u2]);
-        w2 += u2;
+        const u3 = (a2 ? 0.5 : 1) * (b2 ? 0.5 : 1);
+        W3.push([q2, u3]);
+        w2 += u3;
       }
-      for (const [q2, u2] of W3) {
-        this.d[q2] += this.vp * u2 / w2;
-        this.sf[q2] = Math.min(1, this.sf[q2] + 0.1 * u2 * Math.min(1, 0.3 + Math.hypot(this.v[k2], this.v[k2 + 2]) * 0.25));
+      for (const [q2, u3] of W3) {
+        this.d[q2] += this.vp * u3 / w2;
+        this.sf[q2] = Math.min(1, this.sf[q2] + 0.1 * u3 * Math.min(1, 0.3 + Math.hypot(this.v[k2], this.v[k2 + 2]) * 0.25));
       }
       this.fx[c2] += this.vp * this.v[k2] * 0.5;
       this.fz[c2] += this.vp * this.v[k2 + 2] * 0.5;
@@ -10022,8 +10140,8 @@
         m2.emit({ e: "bucketTip", p: b2.p });
       }
       b2.k = Math.min(1, t2 / 0.3);
-      const u2 = Math.max(0, Math.min(1, (t2 - T0) / T1));
-      b2.tilt = 1.78 * u2 * u2 * (3 - 2 * u2);
+      const u3 = Math.max(0, Math.min(1, (t2 - T0) / T1));
+      b2.tilt = 1.78 * u3 * u3 * (3 - 2 * u3);
       const want = b2.V * Math.pow(1 - Math.max(0, Math.min(1, (b2.tilt - 0.42) / 1.2)), 1.15);
       if (b2.left > want + 1e-6 && b2.left > 0) {
         let Q3 = Math.min(b2.left, b2.left - want);
@@ -10031,7 +10149,7 @@
         b2.carry += Q3;
         const cs = Math.cos(b2.tilt), sn = Math.sin(b2.tilt), [dx, , dz] = b2.dir, lip = [b2.p[0] + dx * (b2.R + b2.H * sn), b2.H * cs, b2.p[2] + dz * (b2.R + b2.H * sn)], n2 = Math.floor(b2.carry / this.vp);
         b2.carry -= n2 * this.vp;
-        const sp = 7 + 7 * u2, w2 = b2.R * 1.75, th = Math.max(this.s, Math.min(b2.R * 1.5, n2 * this.vp / (w2 * sp * DT))), vx = dx * sp, vz = dz * sp, vy = -2.2 * u2;
+        const sp = 7 + 7 * u3, w2 = b2.R * 1.75, th = Math.max(this.s, Math.min(b2.R * 1.5, n2 * this.vp / (w2 * sp * DT))), vx = dx * sp, vz = dz * sp, vy = -2.2 * u3;
         for (let i2 = 0; i2 < n2; i2++) {
           const a2 = ((i2 + m2.rnd()) / n2 - 0.5) * w2, e2 = m2.rnd() * th, s2 = m2.rnd() * sp * DT;
           if (!this.addP(lip[0] - dz * a2 + dx * s2 - dx * e2 * cs * 0.3, Math.max(this.r, lip[1] + e2 * Math.max(0.35, sn) + this.r), lip[2] + dx * a2 + dz * s2 - dz * e2 * cs * 0.3, vx + m2.rand(-0.6, 0.6), vy + m2.rand(-0.5, 0.5), vz + m2.rand(-0.6, 0.6))) {
@@ -10039,7 +10157,7 @@
           }
         }
       }
-      if (b2.left < this.vp && u2 >= 1) {
+      if (b2.left < this.vp && u3 >= 1) {
         this.drained += b2.left + b2.carry;
         b2.left = b2.carry = 0;
         if (!b2.out) b2.out = t2 + 1.6;
@@ -10067,7 +10185,7 @@
       if (r2 && this.radOf[i2] === P2) return r2;
       r2 = 0;
       const c2 = this.m.S.c, k2 = i2 * 3;
-      for (const f2 of P2.f) for (let a2 = 0; a2 < f2.v.length; a2 += 3) r2 = Math.max(r2, Math.hypot(f2.v[a2] - c2[k2], f2.v[a2 + 1] - c2[k2 + 1], f2.v[a2 + 2] - c2[k2 + 2]));
+      for (const f3 of P2.f) for (let a2 = 0; a2 < f3.v.length; a2 += 3) r2 = Math.max(r2, Math.hypot(f3.v[a2] - c2[k2], f3.v[a2 + 1] - c2[k2 + 1], f3.v[a2 + 2] - c2[k2 + 2]));
       this.rad[i2] = r2;
       this.radOf[i2] = P2;
       return r2;
@@ -10090,8 +10208,8 @@
           let bb = this.bb?.get(i2);
           if (!bb) {
             bb = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
-            for (const f2 of m2.poly[i2].f) for (let a2 = 0; a2 < f2.v.length; a2++) {
-              const k2 = a2 % 3, v2 = f2.v[a2];
+            for (const f3 of m2.poly[i2].f) for (let a2 = 0; a2 < f3.v.length; a2++) {
+              const k2 = a2 % 3, v2 = f3.v[a2];
               if (v2 < bb[k2]) bb[k2] = v2;
               if (v2 > bb[k2 + 3]) bb[k2 + 3] = v2;
             }
@@ -10170,11 +10288,11 @@
             if (V2 > 1.2) {
               const t2 = irot2(b2.q, x2 - b2.t[0], y2 - b2.t[1], z2 - b2.t[2]), c3 = Math.cos(P2.yaw), sn = Math.sin(P2.yaw), lx = t2[0] - P2.p[0], ly = t2[1] - P2.p[1], lz = t2[2] - P2.p[2], a2 = [lx * c3 - lz * sn, ly, lx * sn + lz * c3];
               let bi = 0, bd = -1e9;
-              for (let u2 = 0; u2 < 3; u2++) {
-                const v2 = Math.abs(a2[u2]) - P2.s[u2] / 2;
+              for (let u3 = 0; u3 < 3; u3++) {
+                const v2 = Math.abs(a2[u3]) - P2.s[u3] / 2;
                 if (v2 > bd) {
                   bd = v2;
-                  bi = u2;
+                  bi = u3;
                 }
               }
               if (bd < rp) {
@@ -10204,24 +10322,24 @@
           const c2 = S2.c, j2 = id * 3, R2 = this.radius(id) + rp;
           if ((ax - c2[j2]) ** 2 + (ay - c2[j2 + 1]) ** 2 + (az - c2[j2 + 2]) ** 2 > R2 * R2) continue;
           let out = false, best = -1e9, bf = null, near = -1e9, nf = null;
-          for (const f3 of m2.poly[id].f) {
-            const n3 = f3.n, sd2 = n3[0] * ax + n3[1] * ay + n3[2] * az - f3.d;
+          for (const f4 of m2.poly[id].f) {
+            const n3 = f4.n, sd2 = n3[0] * ax + n3[1] * ay + n3[2] * az - f4.d;
             if (sd2 > rp) {
               out = true;
               break;
             }
-            const s0 = n3[0] * bx + n3[1] * by + n3[2] * bz - f3.d;
+            const s0 = n3[0] * bx + n3[1] * by + n3[2] * bz - f4.d;
             if (s0 > best) {
               best = s0;
-              bf = f3;
+              bf = f4;
             }
             if (sd2 > near) {
               near = sd2;
-              nf = f3;
+              nf = f4;
             }
           }
           if (out) continue;
-          const f2 = best > -0.02 ? bf : nf, n2 = f2.n;
+          const f3 = best > -0.02 ? bf : nf, n2 = f3.n;
           let nx = n2[0], ny = n2[1], nz = n2[2];
           if (B2) {
             const w2 = rot(B2.q, nx, ny, nz);
@@ -10229,7 +10347,7 @@
             ny = w2[1];
             nz = w2[2];
           }
-          const sd = n2[0] * ax + n2[1] * ay + n2[2] * az - f2.d;
+          const sd = n2[0] * ax + n2[1] * ay + n2[2] * az - f3.d;
           this.plane(i2, nx, ny, nz, nx * x2 + ny * y2 + nz * z2 - sd + rp, id);
         }
       }
@@ -10298,7 +10416,7 @@
           W3[e2] = 0;
           continue;
         }
-        const u2 = H2 - q2, w2 = P6 * u2 * u2 * u2;
+        const u3 = H2 - q2, w2 = P6 * u3 * u3 * u3;
         rho[i2] += w2;
         rho[j2] += w2;
         const l2 = Math.sqrt(q2) + 1e-5, t2 = h2 - l2, s2 = SP * t2 * t2 / l2;
@@ -10324,7 +10442,7 @@
         if (s2 === 0) continue;
         const i2 = pr[e2 * 2], j2 = pr[e2 * 2 + 1], L2 = lam[i2] + lam[j2];
         if (L2 === 0) continue;
-        const a2 = i2 * 3, b2 = j2 * 3, f2 = s2 * L2, dx = (p2[a2] - p2[b2]) * f2, dy = (p2[a2 + 1] - p2[b2 + 1]) * f2, dz = (p2[a2 + 2] - p2[b2 + 2]) * f2;
+        const a2 = i2 * 3, b2 = j2 * 3, f3 = s2 * L2, dx = (p2[a2] - p2[b2]) * f3, dy = (p2[a2 + 1] - p2[b2 + 1]) * f3, dz = (p2[a2 + 2] - p2[b2 + 2]) * f3;
         g2[a2] += dx;
         g2[a2 + 1] += dy;
         g2[a2 + 2] += dz;
@@ -10338,10 +10456,10 @@
         let x2 = g2[k2], y2 = g2[k2 + 1], z2 = g2[k2 + 2];
         const l2 = Math.sqrt(x2 * x2 + y2 * y2 + z2 * z2);
         if (l2 > mx) {
-          const f2 = mx / l2;
-          x2 *= f2;
-          y2 *= f2;
-          z2 *= f2;
+          const f3 = mx / l2;
+          x2 *= f3;
+          y2 *= f3;
+          z2 *= f3;
         }
         p2[k2] += x2;
         p2[k2 + 1] += y2;
@@ -10361,7 +10479,7 @@
             p2[k2 + 2] -= pl[o2 + 2] * d2;
           }
         }
-        const x2 = p2[k2], z2 = p2[k2 + 2], f2 = this.foot, gy = (x2 > f2[0] && x2 < f2[1] && z2 > f2[2] && z2 < f2[3] ? BASE : 0) + r2;
+        const x2 = p2[k2], z2 = p2[k2 + 2], f3 = this.foot, gy = (x2 > f3[0] && x2 < f3[1] && z2 > f3[2] && z2 < f3[3] ? BASE : 0) + r2;
         if (p2[k2 + 1] < gy) p2[k2 + 1] = gy;
         if (x2 < lo) p2[k2] = lo;
         if (z2 < lo) p2[k2 + 2] = lo;
@@ -10393,10 +10511,10 @@
           v2[k2 + 1] -= G2 * DT;
           const s2 = Math.hypot(v2[k2], v2[k2 + 1], v2[k2 + 2]);
           if (s2 > 28) {
-            const f2 = 28 / s2;
-            v2[k2] *= f2;
-            v2[k2 + 1] *= f2;
-            v2[k2 + 2] *= f2;
+            const f3 = 28 / s2;
+            v2[k2] *= f3;
+            v2[k2 + 1] *= f3;
+            v2[k2 + 2] *= f3;
           }
           q2[k2] = p2[k2];
           q2[k2 + 1] = p2[k2 + 1];
@@ -10507,31 +10625,31 @@
         const s2 = id > 0 ? S2.isl[id] : -id, J2 = Math.hypot(l2[4], l2[5], l2[6]);
         if (id > 0 && !s2) {
           if (J2 < 30) continue;
-          const cap = S2.vol[id] * 2e5 + 3e4, f2 = Math.min(1, cap / J2) / 0.14 * (this.punch || 1);
-          m2.ext[id * 3] += l2[4] * f2;
-          m2.ext[id * 3 + 1] += l2[5] * f2 * 0.6;
-          m2.ext[id * 3 + 2] += l2[6] * f2;
+          const cap = S2.vol[id] * 2e5 + 3e4, f3 = Math.min(1, cap / J2) / 0.14 * (this.punch || 1);
+          m2.ext[id * 3] += l2[4] * f3;
+          m2.ext[id * 3 + 1] += l2[5] * f3 * 0.6;
+          m2.ext[id * 3 + 2] += l2[6] * f3;
           hot = true;
           continue;
         }
         const b2 = m2.slots[s2];
         if (!b2?.rb) continue;
-        const M2 = b2.pmass || b2.mass || 1;
+        const M3 = b2.pmass || b2.mass || 1;
         let x2 = l2[4], y2 = l2[5], z2 = l2[6];
         if (id < 0) {
           const k2 = Math.min(0.35, 0.05 * l2[3]), V2 = b2.prop.s[0] * b2.prop.s[1] * b2.prop.s[2];
-          x2 = x2 * 0.3 + (l2[0] / l2[3] - b2.v[0]) * M2 * k2;
-          z2 = z2 * 0.3 + (l2[2] / l2[3] - b2.v[2]) * M2 * k2;
-          y2 = y2 * 0.2 + (l2[1] / l2[3] - b2.v[1]) * M2 * k2 * 0.4 + Math.min(1, l2[3] * this.vp / Math.max(0.2, V2)) * Math.min(V2 * 1e3 * G2 * DT * 0.6, M2 * G2 * DT * 1.25);
+          x2 = x2 * 0.3 + (l2[0] / l2[3] - b2.v[0]) * M3 * k2;
+          z2 = z2 * 0.3 + (l2[2] / l2[3] - b2.v[2]) * M3 * k2;
+          y2 = y2 * 0.2 + (l2[1] / l2[3] - b2.v[1]) * M3 * k2 * 0.4 + Math.min(1, l2[3] * this.vp / Math.max(0.2, V2)) * Math.min(V2 * 1e3 * G2 * DT * 0.6, M3 * G2 * DT * 1.25);
         }
-        const T3 = Math.hypot(x2, y2, z2), mx = M2 * (id < 0 ? 3 : 0.12 * Math.max(1, l2[7] - Math.hypot(...b2.v)));
+        const T3 = Math.hypot(x2, y2, z2), mx = M3 * (id < 0 ? 3 : 0.12 * Math.max(1, l2[7] - Math.hypot(...b2.v)));
         if (T3 > mx) {
-          const f2 = mx / T3;
-          x2 *= f2;
-          y2 *= f2;
-          z2 *= f2;
+          const f3 = mx / T3;
+          x2 *= f3;
+          y2 *= f3;
+          z2 *= f3;
         }
-        if (b2.asleep && Math.hypot(x2, y2, z2) / M2 < 0.12) continue;
+        if (b2.asleep && Math.hypot(x2, y2, z2) / M3 < 0.12) continue;
         const c2 = id > 0 ? m2.nodePos(id, [0, 0, 0]) : b2.wc;
         b2.rb.applyImpulseAtPoint({ x: x2, y: y2, z: z2 }, { x: c2[0], y: c2[1], z: c2[2] }, true);
         b2.slow = 0;
@@ -10649,11 +10767,11 @@
         if (w2 < 0.12) continue;
         const hh = Math.min(...P2.s) / 2, sub = Math.min(1, (this.eta[i2] - (c2[1] - hh)) / (2 * hh));
         if (sub <= 0) continue;
-        const V2 = P2.s[0] * P2.s[1] * P2.s[2] * 0.55, M2 = b2.pmass, up = 1e3 * G2 * V2 * sub * DT;
-        if (b2.asleep && up < M2 * G2 * DT) continue;
-        const x2 = (this.fx[i2] / Math.max(w2, 0.2) - b2.v[0]) * M2 * 0.03, z2 = (this.fz[i2] / Math.max(w2, 0.2) - b2.v[2]) * M2 * 0.03;
+        const V2 = P2.s[0] * P2.s[1] * P2.s[2] * 0.55, M3 = b2.pmass, up = 1e3 * G2 * V2 * sub * DT;
+        if (b2.asleep && up < M3 * G2 * DT) continue;
+        const x2 = (this.fx[i2] / Math.max(w2, 0.2) - b2.v[0]) * M3 * 0.03, z2 = (this.fz[i2] / Math.max(w2, 0.2) - b2.v[2]) * M3 * 0.03;
         b2.slow = 0;
-        b2.rb.applyImpulse({ x: x2, y: Math.min(up, M2 * G2 * DT * 1.5) - b2.v[1] * M2 * 0.06 * sub, z: z2 }, true);
+        b2.rb.applyImpulse({ x: x2, y: Math.min(up, M3 * G2 * DT * 1.5) - b2.v[1] * M3 * 0.06 * sub, z: z2 }, true);
       }
     }
     // ------------------------------------------------------------------ out
@@ -10714,7 +10832,7 @@
   var G_SMALL = 4;
   var G_PROP = 8;
   var G_BALL = 16;
-  var grp = (m2, f2) => m2 << 16 | f2;
+  var grp = (m2, f3) => m2 << 16 | f3;
   var GROUPS = { stat: grp(G_STATIC, 65535), big: grp(G_BIG, 65535), small: grp(G_SMALL, G_STATIC | G_BIG | G_BALL), prop: grp(G_PROP, G_STATIC | G_BIG | G_BALL | G_PROP), ball: grp(G_BALL, 65535) };
   var rot2 = (q2, x2, y2, z2, o2) => {
     const a2 = q2[0], b2 = q2[1], c2 = q2[2], w2 = q2[3], tx = 2 * (b2 * z2 - c2 * y2), ty = 2 * (c2 * x2 - a2 * z2), tz = 2 * (a2 * y2 - b2 * x2);
@@ -10817,6 +10935,11 @@
       this.geoOut = new GeoWriter();
       this.awake = 0;
       this.hitN = /* @__PURE__ */ new Map();
+      this.still = false;
+      this.touched = false;
+      this.rested = 0;
+      this.chOut = null;
+      this.hash = 0;
       this.solverQuiet = 0;
       this.births = [];
       this.plan = new Planner(this);
@@ -10845,8 +10968,8 @@
     collider(i2, body, stat) {
       const P2 = this.poly[i2], c2 = this.S.c, cx = c2[i2 * 3], cy = c2[i2 * 3 + 1], cz = c2[i2 * 3 + 2], vs = [];
       const big = this.S.vol[i2] > 0.045, k2 = stat ? 1 : big ? 0.972 : 0.95, bx = stat ? 0 : this.vis[i2 * 3], by = stat ? 0 : this.vis[i2 * 3 + 1], bz = stat ? 0 : this.vis[i2 * 3 + 2];
-      for (const f2 of P2.f) for (let a2 = 0; a2 < f2.v.length; a2 += 3) {
-        const x2 = bx + cx + (f2.v[a2] - cx) * k2, y2 = by + cy + (f2.v[a2 + 1] - cy) * k2, z2 = bz + cz + (f2.v[a2 + 2] - cz) * k2;
+      for (const f3 of P2.f) for (let a2 = 0; a2 < f3.v.length; a2 += 3) {
+        const x2 = bx + cx + (f3.v[a2] - cx) * k2, y2 = by + cy + (f3.v[a2 + 1] - cy) * k2, z2 = bz + cz + (f3.v[a2 + 2] - cz) * k2;
         let d2 = false;
         for (let b2 = 0; b2 < vs.length; b2 += 3) if (Math.abs(vs[b2] - x2) + Math.abs(vs[b2 + 1] - y2) + Math.abs(vs[b2 + 2] - z2) < 4e-3) {
           d2 = true;
@@ -10889,7 +11012,7 @@
     makeBond(a2, b2, ct, dmg = 0, scale = 1) {
       const e2 = (i2) => this.eid[i2] < 0 ? null : this.els[this.eid[i2]], A2 = e2(a2), B2 = e2(b2), c2 = CLASS[this.cls(a2, b2)], st = Math.min(A2 ? A2.stiff : 1, B2 ? B2.stiff : 1);
       const reb = (!A2 || A2.rebar) && (!B2 || B2.rebar);
-      const id = this.S.bond(a2, b2, ct, st, { ft: c2[0] * scale * 1.1 * (reb ? 1 : 0.8), fc: c2[1] * scale * 1.1, fv: c2[2] * scale * 1.1, kind: reb ? 1 : 0 }, dmg);
+      const id = this.S.bond(a2, b2, ct, st, { ft: c2[0] * scale * 1.03 * (reb ? 1 : 0.8), fc: c2[1] * scale * 1.03, fv: c2[2] * scale * 1.03, kind: reb ? 1 : 0 }, dmg);
       if (id >= 0) {
         this.rate[id] = c2[3] * (0.75 + 0.5 * this.rnd());
         this.scale[id] = scale;
@@ -10925,12 +11048,12 @@
       this.lists();
       this.gravity();
       S2.solve(this.sn, this.sn.length, this.sb, this.sb.length, 900, true);
-      const worst = /* @__PURE__ */ new Map(), target = ({ corner: 0.53, court: 0.47, stilts: 0.37, exchange: 0.385, needle: 0.44, stack: 0.43, twins: 0.42, gate: 0.4, garage: 0.44, cooling: 0.4, viaduct: 0.42 }[this.info.id] || 0.43) * 0.85;
+      const worst = /* @__PURE__ */ new Map(), target = ({ corner: 0.53, court: 0.47, stilts: 0.37, exchange: 0.385, needle: 0.44, stack: 0.43, twins: 0.42, gate: 0.4, garage: 0.44, cooling: 0.4, viaduct: 0.42 }[this.info.id] || 0.43) * 0.94;
       for (const i2 of this.sb) {
-        const u2 = S2.utilOf(i2), e2 = Math.max(this.eid[S2.ba[i2]], this.eid[S2.bb[i2]]);
+        const u3 = S2.utilOf(i2), e2 = Math.max(this.eid[S2.ba[i2]], this.eid[S2.bb[i2]]);
         const k2 = (this.els[e2]?.type || "") + (this.els[e2]?.floor ?? 0);
-        worst.set(e2, Math.max(worst.get(e2) || 0, u2));
-        worst.set(k2, Math.max(worst.get(k2) || 0, u2 * 0.8));
+        worst.set(e2, Math.max(worst.get(e2) || 0, u3));
+        worst.set(k2, Math.max(worst.get(k2) || 0, u3 * 0.8));
       }
       for (const i2 of this.sb) {
         const e2 = Math.max(this.eid[S2.ba[i2]], this.eid[S2.bb[i2]]), k2 = (this.els[e2]?.type || "") + (this.els[e2]?.floor ?? 0);
@@ -10942,8 +11065,8 @@
       }
       for (let i2 = 0; i2 < S2.n; i2++) for (let k2 = 0; k2 < 3; k2++) this.u0[i2 * 3 + k2] = S2.u[i2 * 6 + k2];
       for (const i2 of this.sb) {
-        const u2 = S2.utilOf(i2);
-        S2.util[i2] = u2;
+        const u3 = S2.utilOf(i2);
+        S2.util[i2] = u3;
       }
       this.nodeUtil(true);
     }
@@ -11084,7 +11207,7 @@
       const S2 = this.S, slot = S2.isl[i2], r2 = this.slots[slot], rho = S2.m[i2] / Math.max(S2.vol[i2], 1e-6), adj = [], out = [];
       if (S2.n + pieces.length >= MAX_CHUNKS - 4 || this.verts > MAX_VERTS - 3e3) return null;
       for (const e2 of S2.adj[i2]) adj.push({ o: S2.ba[e2] === i2 ? S2.bb[e2] : S2.ba[e2], dmg: S2.dmg[e2], sc: this.scale[e2] });
-      const u2 = [0, 1, 2, 3, 4, 5].map((k2) => S2.u[i2 * 6 + k2]), ext = [0, 1, 2].map((k2) => this.ext[i2 * 3 + k2]);
+      const u3 = [0, 1, 2, 3, 4, 5].map((k2) => S2.u[i2 * 6 + k2]), ext = [0, 1, 2].map((k2) => this.ext[i2 * 3 + k2]);
       let powder = 0;
       const keep = [];
       pieces.forEach((p2, k2) => {
@@ -11104,7 +11227,7 @@
       for (const { p: p2, m: m2, free, k: k2 } of keep) {
         const id = S2.n;
         S2.node(id, m2.c, m2.V * rho, m2.V, false);
-        for (let d2 = 0; d2 < 6; d2++) S2.u[id * 6 + d2] = u2[d2];
+        for (let d2 = 0; d2 < 6; d2++) S2.u[id * 6 + d2] = u3[d2];
         for (let d2 = 0; d2 < 3; d2++) {
           this.vis[id * 3 + d2] = this.vis[i2 * 3 + d2];
           this.u0[id * 3 + d2] = this.u0[i2 * 3 + d2];
@@ -11121,7 +11244,7 @@
         this.vutil[id] = this.vutil[i2];
         this.collider(id, r2.rb, slot === 0);
         this.geoOut.poly(p2, id);
-        for (const f2 of p2.f) this.verts += f2.v.length / 3;
+        for (const f3 of p2.f) this.verts += f3.v.length / 3;
         out.push({ id, free, k: k2, V: m2.V });
         if (m2.V > bv) {
           bv = m2.V;
@@ -11352,6 +11475,11 @@
       return true;
     }
     cmd(m2) {
+      if (!QUIET.has(m2.c)) {
+        this.still = false;
+        this.rested = 0;
+        this.touched = true;
+      }
       switch (m2.c) {
         case "hammer":
           return this.hammer(m2.o, norm4(m2.d), m2.power);
@@ -11497,37 +11625,37 @@
         else if (r2.kind === "prop") {
           const w2 = this.toWorld(s2, ...r2.prop.p), x2 = w2[0] - p2[0], y2 = w2[1] - p2[1], z2 = w2[2] - p2[2], l2 = Math.hypot(x2, y2, z2) || 1;
           if (l2 < R2 * 1.7) {
-            const f2 = 1 - l2 / (R2 * 1.7);
-            if (f2 > 0.45 && this.rnd() < f2 + 0.2) this.breakProp(s2, [x2 / l2 * 8 * f2, 4 * f2, z2 / l2 * 8 * f2]);
-            else r2.kick = this.n, r2.rb.setLinvel({ x: x2 / l2 * sp * f2 * 0.7, y: y2 / l2 * sp * f2 * 0.4 + 3 * f2, z: z2 / l2 * sp * f2 * 0.7 }, true);
+            const f3 = 1 - l2 / (R2 * 1.7);
+            if (f3 > 0.45 && this.rnd() < f3 + 0.2) this.breakProp(s2, [x2 / l2 * 8 * f3, 4 * f3, z2 / l2 * 8 * f3]);
+            else r2.kick = this.n, r2.rb.setLinvel({ x: x2 / l2 * sp * f3 * 0.7, y: y2 / l2 * sp * f3 * 0.4 + 3 * f3, z: z2 / l2 * sp * f3 * 0.7 }, true);
           }
         }
       }
       hit.sort((a2, b2) => a2[0] - b2[0]);
       let budget = more > 40 ? 6 : more > 12 ? 13 : 26;
       const crowd = this.awake > this.q.awake * 1.4;
-      const push = (i2, x2, y2, z2, f2) => {
+      const push = (i2, x2, y2, z2, f3) => {
         const l2 = Math.hypot(x2, y2, z2) || 1, j2 = () => this.rand(0.6, 1.2);
-        let v2 = [x2 / l2 * sp * f2 * j2(), y2 / l2 * sp * f2 * j2() + sp * f2 * 0.12, z2 / l2 * sp * f2 * j2()];
-        if (dir) v2 = v2.map((q2, a2) => q2 * 0.35 + dir[a2] * sp * f2 * j2());
+        let v2 = [x2 / l2 * sp * f3 * j2(), y2 / l2 * sp * f3 * j2() + sp * f3 * 0.12, z2 / l2 * sp * f3 * j2()];
+        if (dir) v2 = v2.map((q2, a2) => q2 * 0.35 + dir[a2] * sp * f3 * j2());
         this.impulses.push({ i: i2, v: v2 });
       };
       for (const [dist, i2, x2, y2, z2] of hit) {
         if (!S2.alive[i2]) continue;
-        const f2 = 1 - dist / R2, mt = Math.min(1.3, 0.8 / Math.cbrt(S2.vol[i2] + 0.05)), q2 = f2 * k2;
-        this.scorch[i2] = Math.max(this.scorch[i2], Math.min(1, this.scorch[i2] + (dir ? 0.1 : f2 * 1.1)));
+        const f3 = 1 - dist / R2, mt = Math.min(1.3, 0.8 / Math.cbrt(S2.vol[i2] + 0.05)), q2 = f3 * k2;
+        this.scorch[i2] = Math.max(this.scorch[i2], Math.min(1, this.scorch[i2] + (dir ? 0.1 : f3 * 1.1)));
         if (q2 > 0.34) {
           this.knock(i2, "blast");
           const pt = this.toChunk(i2, p2);
           const res = budget-- > 0 && this.awake < this.q.awake * 1.6 ? this.shatter(i2, Math.round(3 + q2 * this.q.shat * 1.1), pt, { lose: Math.min(0.5, 0.12 + q2 * 0.3) }) : null;
           if (res) for (const r2 of res) {
             this.nodePos(r2.id, T2);
-            push(r2.id, T2[0] - p2[0], T2[1] - p2[1], T2[2] - p2[2], f2 * mt);
+            push(r2.id, T2[0] - p2[0], T2[1] - p2[1], T2[2] - p2[2], f3 * mt);
           }
           else if (crowd && S2.vol[i2] < 0.3 && this.rnd() < 0.55) {
             this.emit({ e: "powder", p: this.nodePos(i2, [0, 0, 0]), s: 0.3 });
             this.removeNode(i2, 0);
-          } else push(i2, x2, y2, z2, f2 * mt * 0.8);
+          } else push(i2, x2, y2, z2, f3 * mt * 0.8);
         } else for (const e2 of S2.adj[i2].slice()) {
           S2.dmg[e2] = Math.min(1, S2.dmg[e2] + q2 * (1.2 + this.rnd() * 1.6));
           if (S2.dmg[e2] > 0.97) this.breakBond(e2, "blast");
@@ -11542,8 +11670,8 @@
         this.toWorld(s2, ...g2.m, T2);
         const x2 = T2[0] - p2[0], y2 = T2[1] - p2[1], z2 = T2[2] - p2[2], l2 = Math.hypot(x2, y2, z2);
         if (l2 < RG * this.rand(0.7, 1.1)) {
-          const f2 = 1 - l2 / RG / 1.1;
-          this.at(l2 / 90, () => this.shatterPane(g2, 0.4 + f2 * 0.6, [x2 / l2 * 12 * f2, 2 * f2, z2 / l2 * 12 * f2]));
+          const f3 = 1 - l2 / RG / 1.1;
+          this.at(l2 / 90, () => this.shatterPane(g2, 0.4 + f3 * 0.6, [x2 / l2 * 12 * f3, 2 * f3, z2 / l2 * 12 * f3]));
         }
       }
     }
@@ -11736,14 +11864,15 @@
     }
     // ---------------------------------------------------------------- step
     step() {
+      if (this.still) return;
       const t0 = now();
       this.time += DT2;
       this.n++;
       const S2 = this.S;
       for (let i2 = 0; i2 < this.later.length; i2++) if (this.later[i2].t <= this.time) {
-        const f2 = this.later[i2].fn;
+        const f3 = this.later[i2].fn;
         this.later.splice(i2--, 1);
-        f2();
+        f3();
       }
       this.plan.step();
       this.gear.step(DT2);
@@ -11767,6 +11896,24 @@
       this.ballGlass();
       this.stepMs += (now() - t0 - this.stepMs) * 0.1;
       this.prof = [t1 - t0, t2 - t1, now() - t2];
+      if (this.n % 6 === 0) this.judge();
+      if (this.verts !== this.vertsAt || this.chunkDirty || this.n % 4 === 0) {
+        this.vertsAt = this.verts;
+        this.chOut = this.chunkState();
+        this.chunkDirty = false;
+      }
+      const g2 = this.gear, calm = !this.awake && !this.later.length && !this.plan.q.length && !g2.q && !(g2.tail > 0) && !g2.w && !this.water.on && !(this.wreck && this.wreck.held) && !this.extHot;
+      this.rested = calm && (!this.touched || !this.over) ? this.rested + 1 : 0;
+      if (this.rested >= (this.touched ? 90 : 4)) this.still = true;
+      if (this.n % 120 === 0) {
+        let h2 = this.n | 0;
+        for (let i2 = 1; i2 < this.slotHi; i2++) {
+          const r2 = this.slots[i2];
+          if (r2) h2 = Math.imul(h2 ^ (r2.t[0] * 1e4 | 0), 16777619) ^ (r2.t[1] * 1e4 | 0) ^ Math.imul(r2.t[2] * 1e4 | 0, 31);
+        }
+        h2 = Math.imul(h2 ^ this.S.n, 16777619) ^ (this.standing * 1e6 | 0);
+        this.hash = h2 | 0;
+      }
     }
     pushAll() {
       for (const { i: i2, v: v2 } of this.impulses) {
@@ -11819,8 +11966,8 @@
       this.eq.drainContactForceEvents((ev) => {
         const F2 = ev.totalForceMagnitude();
         if (F2 > 1500) {
-          const f2 = ev.totalForce();
-          hits.push([F2, ev.collider1(), ev.collider2(), f2.x, f2.y, f2.z]);
+          const f3 = ev.totalForce();
+          hits.push([F2, ev.collider1(), ev.collider2(), f3.x, f3.y, f3.z]);
         }
       });
       const node = (h2) => this.byHandle.get(h2);
@@ -11866,7 +12013,7 @@
           r2.hot = 0.25;
           if (!s2) this.extHot = 1;
           if (imp < (r2.touch > 45 && (o2.touch > 45 || !os) ? 3 : 1.2)) continue;
-          cap = cap * 0.95 + S2.vol[N3] * 28e4 + 4e4;
+          cap = cap * 0.85 + S2.vol[N3] * 24e4 + 33e3;
           if (s2 || o2.kind !== "ball") cap *= this.tough;
           const p2 = c2, om = o2.mass || o2.pmass || 0;
           if (om) F2 = Math.min(F0, om * (imp + 1) * 90);
@@ -11968,8 +12115,8 @@
         const e2 = list[k2];
         if (!S2.on[e2]) continue;
         const dm = S2.dmg[e2];
-        let u2 = S2.utilOf(e2) / (1 - 0.45 * dm);
-        const us = S2.util[e2] += (u2 - S2.util[e2]) * (creepK === 1 ? 0.12 : 0.6);
+        let u3 = S2.utilOf(e2) / (1 - 0.45 * dm);
+        const us = S2.util[e2] += (u3 - S2.util[e2]) * (creepK === 1 ? 0.12 : 0.6);
         if (us > 0.72) {
           const x2 = (us - 0.72) / 0.28;
           let rate = 0.12 * Math.pow(x2, 2.2) * this.rate[e2] * creepK;
@@ -12036,18 +12183,18 @@
         if (!r2.lists) {
           const b2 = [];
           for (const i2 of n2) for (const e2 of S2.adj[i2]) if (S2.ba[e2] === i2) b2.push(e2);
-          let M2 = 0, x2 = 0, y2 = 0, z2 = 0;
+          let M3 = 0, x2 = 0, y2 = 0, z2 = 0;
           for (const i2 of n2) {
             const m2 = S2.m[i2];
-            M2 += m2;
+            M3 += m2;
             x2 += m2 * c2[i2 * 3];
             y2 += m2 * c2[i2 * 3 + 1];
             z2 += m2 * c2[i2 * 3 + 2];
           }
-          r2.lists = { b: Int32Array.from(b2), M: M2, c: [x2 / M2, y2 / M2, z2 / M2] };
+          r2.lists = { b: Int32Array.from(b2), M: M3, c: [x2 / M3, y2 / M3, z2 / M3] };
           let xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0;
           for (const i2 of n2) {
-            const a2 = c2[i2 * 3] - x2 / M2, d2 = c2[i2 * 3 + 1] - y2 / M2, e2 = c2[i2 * 3 + 2] - z2 / M2, m2 = S2.m[i2];
+            const a2 = c2[i2 * 3] - x2 / M3, d2 = c2[i2 * 3 + 1] - y2 / M3, e2 = c2[i2 * 3 + 2] - z2 / M3, m2 = S2.m[i2];
             xx += m2 * (d2 * d2 + e2 * e2);
             yy += m2 * (a2 * a2 + e2 * e2);
             zz += m2 * (a2 * a2 + d2 * d2);
@@ -12055,7 +12202,7 @@
             xz -= m2 * a2 * e2;
             yz -= m2 * d2 * e2;
           }
-          const eps = M2 * 0.02;
+          const eps = M3 * 0.02;
           xx += eps;
           yy += eps;
           zz += eps;
@@ -12088,9 +12235,9 @@
         }
         S2.solve(n2, n2.length, L2.b, L2.b.length, this.q.dyn, true, this.dst || (this.dst = {}));
         for (const e2 of L2.b) if (S2.on[e2]) {
-          const u2 = S2.utilOf(e2) * 0.8, a2 = S2.ba[e2], b2 = S2.bb[e2];
-          if (u2 > this.dutil[a2]) this.dutil[a2] = u2;
-          if (u2 > this.dutil[b2]) this.dutil[b2] = u2;
+          const u3 = S2.utilOf(e2) * 0.8, a2 = S2.ba[e2], b2 = S2.bb[e2];
+          if (u3 > this.dutil[a2]) this.dutil[a2] = u3;
+          if (u3 > this.dutil[b2]) this.dutil[b2] = u3;
         }
         this.damage(L2.b, DT2, n2.length > 25 ? 16 : 9);
         work += n2.length;
@@ -12302,25 +12449,46 @@
       nu.fill(0, 0, S2.n);
       for (const e2 of this.sb) {
         if (!S2.on[e2]) continue;
-        const u2 = S2.util[e2], a2 = S2.ba[e2], b2 = S2.bb[e2];
-        if (u2 > nu[a2]) nu[a2] = u2;
-        if (u2 > nu[b2]) nu[b2] = u2;
+        const u3 = S2.util[e2], a2 = S2.ba[e2], b2 = S2.bb[e2];
+        if (u3 > nu[a2]) nu[a2] = u3;
+        if (u3 > nu[b2]) nu[b2] = u3;
       }
       nu[0] = 0;
       if (first) this.vutil.set(nu.subarray(0, S2.n));
     }
-    chunkState() {
-      const S2 = this.S, out = new Float32Array(S2.n * 8), VIS = 5, lim = this.gear.shaking ? 0.6 : 0.3, cool = Math.exp(-(this.time - (this.lastCS || 0)) / 1.1);
+    /** peek: only report (while paused); otherwise this also advances sag and colour, so it must run once per due step, never per frame */
+    chunkState(peek) {
+      const S2 = this.S;
+      if (peek) {
+        const out2 = new Float32Array(S2.n * 8);
+        for (let i2 = 0; i2 < S2.n; i2++) {
+          const f3 = this.flag[i2];
+          if (!f3) continue;
+          const j2 = f3 === 2 ? this.resolve(i2) : i2;
+          if (f3 === 2 && !this.flag[j2]) continue;
+          const o2 = i2 * 8, k2 = i2 * 3;
+          out2[o2] = S2.isl[j2];
+          out2[o2 + 1] = this.vutil[i2];
+          out2[o2 + 2] = this.ndmg[j2];
+          out2[o2 + 3] = f3;
+          out2[o2 + 4] = this.vis[k2];
+          out2[o2 + 5] = this.vis[k2 + 1];
+          out2[o2 + 6] = this.vis[k2 + 2];
+          out2[o2 + 7] = this.scorch[j2];
+        }
+        return out2;
+      }
+      const out = new Float32Array(S2.n * 8), VIS = 5, lim = this.gear.shaking ? 0.6 : 0.3, cool = Math.exp(-(this.time - (this.lastCS || 0)) / 1.1);
       this.lastCS = this.time;
       this.nodeUtil();
       this.ndmg[0] = this.scorch[0] = 0;
       for (let i2 = 0; i2 < S2.n; i2++) {
         const o2 = i2 * 8;
-        let f2 = this.flag[i2];
-        if (!f2) continue;
-        const j2 = f2 === 2 ? this.resolve(i2) : i2;
-        if (f2 === 2 && !this.flag[j2]) {
-          f2 = 0;
+        let f3 = this.flag[i2];
+        if (!f3) continue;
+        const j2 = f3 === 2 ? this.resolve(i2) : i2;
+        if (f3 === 2 && !this.flag[j2]) {
+          f3 = 0;
           continue;
         }
         const s2 = S2.isl[j2];
@@ -12337,13 +12505,13 @@
         out[o2] = s2;
         out[o2 + 1] = this.vutil[i2];
         out[o2 + 2] = this.ndmg[j2];
-        out[o2 + 3] = f2;
+        out[o2 + 3] = f3;
         out[o2 + 4] = this.vis[k2];
         out[o2 + 5] = this.vis[k2 + 1];
         out[o2 + 6] = this.vis[k2 + 2];
         if (this.scorch[j2] > 1) this.scorch[j2] = Math.max(1, this.scorch[j2] - 0.03);
         out[o2 + 7] = this.scorch[j2];
-        if (!s2 && f2 === 1) {
+        if (!s2 && f3 === 1) {
           const l2 = Math.hypot(this.vis[k2], this.vis[k2 + 1], this.vis[k2 + 2]);
           if (l2 > 0.09) {
             const ps = this.paneBy.get(i2);
@@ -12375,11 +12543,10 @@
         b2[o2 + 6] = r2.t[2];
         b2[o2 + 7] = 1;
       }
-      if (this.n % 6 === 0) this.judge();
-      const S2 = this.S, geo = this.geoOut.empty ? null : this.geoOut.done();
+      const geo = this.geoOut.empty ? null : this.geoOut.done();
       if (geo) this.geoOut = new GeoWriter();
-      const ch = geo || this.chunkDirty || this.n % 4 === 0 ? this.chunkState() : null;
-      this.chunkDirty = false;
+      const ch = this.chOut || (geo || this.chunkDirty ? this.chunkState(true) : null);
+      this.chOut = null;
       const ev = this.events;
       this.events = [];
       const births = this.births;
@@ -12489,6 +12656,7 @@
     return [r2.v[0] + w2[1] * z2 - w2[2] * y2, r2.v[1] + w2[2] * x2 - w2[0] * z2, r2.v[2] + w2[0] * y2 - w2[1] * x2];
   };
   var now = () => performance.now();
+  var QUIET = /* @__PURE__ */ new Set(["view", "pick", "tips", "quality", "c4", "c4preview", "c4fill", "c4undo", "c4clear", "c4pick", "c4group", "note"]);
   function clipCell(poly, s2) {
     let p2 = poly;
     const a2 = s2[0];
@@ -12501,7 +12669,75 @@
     return p2;
   }
 
+  // src/sim/tape.js
+  var TAPE_VERSION = 1;
+  var SIM_BUILD = 4;
+  var SKIP = /* @__PURE__ */ new Set(["c4preview", "pick", "tips", "time", "view", "note"]);
+  var r4 = (v2) => typeof v2 === "number" ? Math.round(v2 * 1e4) / 1e4 : Array.isArray(v2) ? v2.map(r4) : v2 && typeof v2 === "object" ? Object.fromEntries(Object.entries(v2).map(([k2, x2]) => [k2, r4(x2)])) : v2;
+  var Recorder = class {
+    constructor(meta) {
+      this.meta = meta;
+      this.log = [];
+      this.hash = [];
+      this.view = null;
+      this.viewed = "";
+      this.seen = 0;
+    }
+    /** round a command to what the file will hold, remember it, and return the version to execute */
+    take(sim, m2) {
+      if (m2.c === "c4preview" || m2.c === "pick" || m2.c === "tips") return m2;
+      const q2 = r4(m2);
+      if (q2.c === "view") {
+        this.view = q2;
+        return q2;
+      }
+      if (q2.c === "note") {
+        const l3 = this.log[this.log.length - 1];
+        if (l3 && l3[0] === sim.n && l3[1].c === "note") l3[1] = q2;
+        else this.log.push([sim.n, q2]);
+        return null;
+      }
+      if (SKIP.has(q2.c)) return q2;
+      if ((q2.o || q2.rays) && this.view) {
+        const k2 = JSON.stringify(this.view);
+        if (k2 !== this.viewed) {
+          this.viewed = k2;
+          this.log.push([sim.n, this.view]);
+        }
+      }
+      const l2 = this.log[this.log.length - 1];
+      if ((q2.c === "wreckTo" || q2.c === "winchTo") && l2 && l2[0] === sim.n && l2[1].c === q2.c) l2[1] = q2;
+      else this.log.push([sim.n, q2]);
+      return q2;
+    }
+    after(sim) {
+      if (sim.n % 120 === 0 && sim.n !== this.seen) {
+        this.seen = sim.n;
+        this.hash.push(sim.hash);
+      }
+    }
+    tape(sim) {
+      return { app: "dead-load", v: TAPE_VERSION, sim: SIM_BUILD, ...this.meta, n: sim.n, log: this.log, hash: this.hash };
+    }
+  };
+  function checkTape(t2) {
+    const bad = (s2) => {
+      throw new Error(s2);
+    };
+    if (!t2 || typeof t2 !== "object" || t2.app !== "dead-load") bad("This is not a Dead Load file.");
+    if (!(t2.v <= TAPE_VERSION)) bad("This file comes from a newer version of the game.");
+    if (typeof t2.building !== "string" || !Array.isArray(t2.log) || !(t2.n >= 0 && t2.n < 4e5) || t2.log.length > 4e5) bad("This file is damaged.");
+    const num = (v2) => typeof v2 === "number" ? Number.isFinite(v2) && Math.abs(v2) < 1e6 : Array.isArray(v2) ? v2.length <= 4e3 && v2.every(num) : v2 && typeof v2 === "object" ? Object.keys(v2).length <= 24 && Object.values(v2).every(num) : v2 === null || typeof v2 === "boolean" || typeof v2 === "string" && v2.length < 40;
+    let last = 0;
+    for (const e2 of t2.log) {
+      if (!Array.isArray(e2) || e2.length !== 2 || !(e2[0] >= last) || typeof e2[1]?.c !== "string" || !num(e2[1])) bad("This file is damaged.");
+      last = e2[0];
+    }
+    return { app: t2.app, v: t2.v, sim: t2.sim, building: t2.building, seed: +t2.seed || 1, quality: ["low", "med", "high"].includes(t2.quality) ? t2.quality : "med", n: Math.floor(t2.n), log: t2.log, hash: Array.isArray(t2.hash) ? t2.hash.map((x2) => x2 | 0) : [] };
+  }
+
   // src/sim/loop.js
+  var KEEP = /* @__PURE__ */ new Set(["glass", "c4", "c4off", "c4g", "ball", "ballGone", "rebar", "rebarSnap", "cut", "propBreak", "winchOn", "down"]);
   var Loop = class {
     constructor(post) {
       this.post = post;
@@ -12510,29 +12746,57 @@
       this.acc = 0;
       this.last = 0;
       this.q = [];
-      this.run = false;
+      this.err = 0;
+      this.mode = "live";
+      this.ff = 0;
+    }
+    build(m2) {
+      const s2 = new Sim(m2.building, m2.seed || 1, m2.quality || "high");
+      for (let i2 = 0; i2 < 4; i2++) s2.step();
+      s2.events.length = 0;
+      const b2 = s2.built();
+      b2.props = s2.B.props;
+      b2.token = m2.token;
+      b2.replay = !!m2.tape;
+      this.post(b2, [b2.geo.pos.buffer, b2.geo.nrm.buffer, b2.geo.mat.buffer, b2.geo.cid.buffer, b2.geo.idx.buffer]);
+      const f3 = s2.frame();
+      f3.token = m2.token;
+      this.sim = s2;
+      this.token = m2.token;
+      this.send(f3);
+      this.err = 0;
+      this.last = performance.now();
+      this.acc = 0;
+      this.rec = new Recorder({ building: m2.building, seed: m2.seed || 1, quality: m2.quality || "high" });
     }
     async msg(m2) {
       if (m2.c === "init") {
         this.sim = null;
+        this.q = [];
+        this.mode = "live";
+        this.ff = 0;
+        this.tape = null;
         try {
           await ready();
-          const s2 = new Sim(m2.building, m2.seed || 1, m2.quality || "high");
-          for (let i2 = 0; i2 < 4; i2++) s2.step();
-          s2.events.length = 0;
-          const b2 = s2.built();
-          b2.props = s2.B.props;
-          b2.token = m2.token;
-          this.post(b2, [b2.geo.pos.buffer, b2.geo.nrm.buffer, b2.geo.mat.buffer, b2.geo.cid.buffer, b2.geo.idx.buffer]);
-          const f2 = s2.frame();
-          f2.token = m2.token;
-          this.send(f2);
-          this.sim = s2;
-          this.token = m2.token;
-          this.last = performance.now();
-          this.acc = 0;
+          if (m2.tape) {
+            const t2 = checkTape(m2.tape);
+            m2 = { ...m2, building: t2.building, seed: t2.seed, quality: t2.quality };
+            this.tape = t2;
+            this.i = 0;
+            this.drift = t2.sim !== SIM_BUILD;
+            this.mode = "replay";
+          }
+          this.src = m2;
+          this.build(m2);
+          if (this.tape && m2.mode === "state") {
+            this.ff = this.tape.n;
+            this.goal = "live";
+            this.jump = true;
+          }
         } catch (e2) {
-          this.post({ type: "error", message: String(e2 && e2.stack || e2), token: m2.token }, []);
+          this.tape = null;
+          this.mode = "live";
+          this.post({ type: "error", message: String(e2 && e2.message || e2), tape: !!m2.tape, token: m2.token }, []);
         }
         return;
       }
@@ -12540,16 +12804,114 @@
         this.scale = m2.scale;
         return;
       }
-      if (m2.c === "quality" && !this.sim) return;
-      if (this.sim) this.q.push(m2);
+      if (!this.sim) return;
+      if (m2.c === "tape") {
+        this.post({ type: "tape", id: m2.id, token: this.token, tape: this.tape && this.mode === "replay" ? this.tape : this.rec.tape(this.sim) }, []);
+        return;
+      }
+      if (m2.c === "takeOver") {
+        if (this.mode === "replay") {
+          this.mode = "live";
+          this.ff = 0;
+        }
+        return;
+      }
+      if (m2.c === "seek" && this.tape) {
+        const n2 = Math.max(0, Math.min(this.tape.n, m2.n | 0));
+        if (n2 < this.sim.n || this.mode !== "replay") {
+          this.i = 0;
+          this.mode = "replay";
+          this.done = false;
+          this.build(this.src);
+        }
+        this.ff = n2;
+        this.jump = n2 > this.sim.n;
+        this.goal = "replay";
+        this.done = false;
+        return;
+      }
+      if (this.mode === "replay" && m2.c !== "tips" && m2.c !== "pick") return;
+      this.q.push(m2);
     }
-    send(f2) {
-      const t2 = [f2.bodies.buffer];
-      if (f2.chunks) t2.push(f2.chunks.buffer);
-      if (f2.water?.b) t2.push(f2.water.a.buffer, f2.water.b.buffer);
-      if (f2.water?.sheet) t2.push(f2.water.sheet.buffer);
-      if (f2.geo) for (const k2 of ["pos", "nrm", "mat", "cid", "idx"]) t2.push(f2.geo[k2].buffer);
-      this.post(f2, t2);
+    send(f3) {
+      const t2 = [f3.bodies.buffer];
+      if (f3.chunks) t2.push(f3.chunks.buffer);
+      if (f3.water?.b) t2.push(f3.water.a.buffer, f3.water.b.buffer);
+      if (f3.water?.sheet) t2.push(f3.water.sheet.buffer);
+      if (f3.geo) for (const k2 of ["pos", "nrm", "mat", "cid", "idx"]) t2.push(f3.geo[k2].buffer);
+      if (this.tape && (this.mode === "replay" || this.jump)) f3.stats.tape = { n: this.sim.n, end: this.tape.n, ff: !!this.jump, done: !!this.done };
+      f3.stats.still = this.sim.still;
+      this.post(f3, t2);
+    }
+    run(m2) {
+      try {
+        const q2 = this.rec.take(this.sim, m2);
+        if (q2) this.sim.cmd(q2);
+      } catch (e2) {
+        this.post({ type: "warn", message: "cmd " + m2.c + ": " + (e2 && e2.stack || e2) }, []);
+      }
+    }
+    /** play the tape's commands that are due; rushing or not, they land on exactly the step they were recorded on */
+    feed(fast) {
+      const L2 = this.tape.log, s2 = this.sim;
+      while (this.i < L2.length && L2[this.i][0] <= s2.n) {
+        const m2 = L2[this.i++][1];
+        if (m2.c === "note") {
+          this.rec.log.push([s2.n, m2]);
+          if (!fast) s2.events.push({ e: "note", k: m2.k, v: m2.v });
+          continue;
+        }
+        this.run(m2);
+        if (!fast && QUIET.has(m2.c) && m2.c !== "view") {
+          this.wait = performance.now() + Math.max(25, 110 - this.i * 0.5);
+          return false;
+        }
+      }
+      return true;
+    }
+    // planning steps appear one by one
+    one() {
+      this.sim.step();
+      this.rec.after(this.sim);
+      const s2 = this.sim;
+      if (this.mode === "replay" && !this.drift && s2.n % 120 === 0) {
+        const h2 = this.tape.hash[s2.n / 120 - 1];
+        if (h2 !== void 0 && h2 !== s2.hash) {
+          this.drift = true;
+          this.post({ type: "drift", n: s2.n, token: this.token }, []);
+        }
+      }
+    }
+    rush() {
+      const s2 = this.sim, t0 = performance.now();
+      let ev = [];
+      const L2 = this.tape.log;
+      const cut = () => {
+        const f3 = s2.frame();
+        f3.token = this.token;
+        f3.ff = true;
+        f3.events = f3.events.filter((e2) => KEEP.has(e2.e));
+        this.send(f3);
+      };
+      while (performance.now() - t0 < 120) {
+        this.feed(true);
+        const over = s2.n >= this.ff && (this.i >= L2.length || L2[this.i][0] > this.ff);
+        if (over || s2.still && (this.i >= L2.length || L2[this.i][0] > s2.n)) {
+          this.jump = false;
+          this.ff = 0;
+          if (this.goal === "live") {
+            this.mode = "live";
+          }
+          cut();
+          this.post({ type: "arrived", n: s2.n, live: this.mode === "live", token: this.token }, []);
+          this.last = performance.now();
+          return 4;
+        }
+        this.one();
+        if (s2.n % 30 === 0) cut();
+      }
+      cut();
+      return 0;
     }
     tick() {
       const s2 = this.sim, now2 = performance.now();
@@ -12557,29 +12919,63 @@
         this.last = now2;
         return 8;
       }
+      if (this.jump) try {
+        return this.rush();
+      } catch (e2) {
+        this.jump = false;
+        this.post({ type: "error", message: "This file could not be played: " + (e2 && e2.message || e2), tape: true, token: this.token }, []);
+        this.sim = null;
+        return 50;
+      }
       const dt = Math.min(0.1, (now2 - this.last) / 1e3);
       this.last = now2;
       if (this.q.length) {
         const q2 = this.q;
         this.q = [];
-        for (const m2 of q2) try {
+        for (const m2 of q2) if (m2.c === "c4preview" || m2.c === "pick" || m2.c === "tips") try {
           s2.cmd(m2);
         } catch (e2) {
-          this.post({ type: "warn", message: "cmd " + m2.c + ": " + (e2 && e2.stack || e2) }, []);
+          this.post({ type: "warn", message: String(e2) }, []);
         }
-        if (this.scale === 0) {
-          const f3 = s2.frame();
-          f3.token = this.token;
-          this.send(f3);
+        else this.run(m2);
+        if (this.scale === 0 || s2.still) {
+          const f4 = s2.frame();
+          f4.token = this.token;
+          this.send(f4);
         }
       }
       if (this.scale === 0) return 12;
+      if (this.mode === "replay") {
+        if (this.wait && now2 < this.wait) return 8;
+        this.wait = 0;
+        if (!this.feed(false)) {
+          const f4 = s2.frame();
+          f4.token = this.token;
+          this.send(f4);
+          return 8;
+        }
+        if (!this.done && this.i >= this.tape.log.length && (s2.n >= this.tape.n || s2.still)) {
+          this.done = true;
+          this.post({ type: "replayEnd", n: s2.n, token: this.token }, []);
+        }
+      }
+      if (s2.still) {
+        this.acc = 0;
+        if (now2 - (this.idle || 0) > 120) {
+          this.idle = now2;
+          const f4 = s2.frame();
+          f4.token = this.token;
+          this.send(f4);
+        }
+        return 12;
+      }
       this.acc += dt * this.scale * 60;
       if (this.acc < 1) return Math.max(1, (1 - this.acc) / 60 / this.scale * 1e3 - 1);
       let n2 = 0;
       while (this.acc >= 1 && n2 < 2) {
+        if (this.mode === "replay" && n2 && !this.feed(false)) break;
         try {
-          s2.step();
+          this.one();
         } catch (e2) {
           this.post({ type: "warn", message: "step " + (e2 && e2.stack || e2) }, []);
           if (++this.err > 30) {
@@ -12592,13 +12988,12 @@
         n2++;
       }
       if (this.acc > 1) this.acc = 0.5;
-      const f2 = s2.frame();
-      f2.token = this.token;
-      f2.steps = n2;
-      this.send(f2);
+      const f3 = s2.frame();
+      f3.token = this.token;
+      f3.steps = n2;
+      this.send(f3);
       return 1;
     }
-    err = 0;
   };
 
   // src/sim/worker.js

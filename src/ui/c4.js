@@ -17,9 +17,9 @@ export const C4_TRAY = `<div class="pane c4p" data-p="c4">
   </div>
   <div class="editbar" hidden><p></p><button class="btn" type="button" data-do="editDone">Done</button></div>
   <div class="boom"><button class="key sq" type="button" data-do="undo" aria-label="Undo last placement" title="Undo (Z)" disabled>${ICONS.undo}</button><button class="key sq" type="button" data-pop="edit" aria-label="Edit charges" title="Edit charges" disabled>${ICONS.edit}</button>
-    <button class="det" type="button" data-do="boom" disabled><span>Detonate</span><b class="tn">0</b></button><button class="key sq ph-b" type="button" data-do="phases" aria-label="Blast phases" title="Blast phases">${ICONS.phases}<i class="tn"></i></button></div></div>`;
+    <button class="det" type="button" data-do="boom" disabled><span>Detonate</span><b class="tn">0</b></button><button class="key sq ph-b" type="button" data-do="phases" aria-label="Blast phases" title="Blast phases">${ICONS.phases}<i class="tn"></i></button><button class="key sq" type="button" data-do="setups" aria-label="Saved setups" title="Saved setups">${ICONS.save}</button></div></div>`;
 
-export function createC4({ S, send, hud, click, buzz, store, toast, began, setTime, slider, paintSlider, world, onBoom }) {
+export function createC4({ S, send, hud, click, buzz, store, toast, began, setTime, slider, paintSlider, world, onBoom, beforeBoom }) {
   const $ = (s, r = hud) => r.querySelector(s), all = s => [...hud.querySelectorAll(s)];
   Object.assign(S, { g: 1, spread: store.get('spread', 'one'), floors: store.get('floors', 'this'), gap: 1, parts: 4 });
   const charges = new Map(), batches = []; let mode = 'place', dirty = true, auto = true, delays = {}, cd = null, purge = 0, added = 0, addT = 0, open = '', sheet = false;
@@ -95,7 +95,7 @@ export function createC4({ S, send, hud, click, buzz, store, toast, began, setTi
   const single = () => S.spread === 'one' && S.floors === 'this';
 
   function detonate() {
-    const n = charges.size; if (!n || cd) return click('deny'); if (S.time === 0) setTime(.6); began(); const u = used(), k = S.time, nn = by(), d = {};
+    const n = charges.size; if (!n || cd) return click('deny'); if (S.time === 0) setTime(.6); if (beforeBoom) beforeBoom(); began(); const u = used(), k = S.time, nn = by(), d = {};
     u.forEach(g => d[g] = +(delayOf(g, u) * k).toFixed(3)); const big = Math.max(...u.map(g => nn[g])), stag = Math.min(S.stagger * .6, 3 / big); // a packed group still goes off within about 3 s
     send({ c: 'boom', delays: d, stagger: +(stag * k).toFixed(4) }); onBoom(n); click('detonate'); buzz([30, 40, 90]); shut(); if (sheet) togglePhases(false); mode = 'place'; batches.length = 0;
     const order = u.map(g => ({ g, t: d[g], n: nn[g], done: false })).sort((a, b) => a.t - b.t), end = order[order.length - 1].t; cd = { t: 0, order, end, tick: -1, tail: big * stag * k + .4 }; purge = 0;
@@ -138,6 +138,10 @@ export function createC4({ S, send, hud, click, buzz, store, toast, began, setTi
       }
     },
     sized() { dirty = true; },
+    /** everything about the bench that is not in the simulation: for saved setups */
+    snap() { const u = used(), d = {}; for (const g of u) d[g] = delayOf(g, u); return { g: S.g, delays: d, auto, gap: S.gap, parts: S.parts, stagger: S.stagger, size: S.c4, batches: [...batches] }; }, by,
+    load(o) { added = 0; if (!o) { dirty = true; return; } S.g = o.g; S.gap = o.gap; S.parts = o.parts; S.stagger = o.stagger; S.c4 = o.size; auto = o.auto; delays = auto ? {} : { ...o.delays }; batches.length = 0; batches.push(...o.batches); $('.lanes', ph) && ($('.lanes', ph).dataset.k = ''); dirty = true; },
+    hush() { added = 0; },
     reset() { charges.clear(); batches.length = 0; cd = null; count.hidden = true; mode = 'place'; auto = true; delays = {}; added = 0; purge = 0; shut(); dirty = true; },
     update(dt, stats) {
       if (added && (addT -= dt) <= 0) { if (added > 3) toast(`${added} charges placed`); added = 0; }

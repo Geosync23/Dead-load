@@ -68,6 +68,9 @@ export function createCameraRig() {
       const d0 = goal.dist, d1 = clamp(d0 / f, MIN, maxD()); goal.dist = d1; goal.pitch = Math.max(goal.pitch, minPitch(d1));
       const s0 = 2 * d0 * tanAt(d0) / H, s1 = 2 * d1 * tanAt(d1) / H, k = 1 - s1 / s0; this.pan(-(cx - W / 2) * s0 * k / s1, -(cy - H / 2) * s0 * k / s1);
     },
+    getPose() { return [goal.x, goal.y, goal.z, goal.yaw, goal.pitch, goal.dist]; },
+    /** glide to a recorded view */
+    setPose(p) { [goal.x, goal.y, goal.z, goal.yaw, goal.pitch] = p; goal.dist = clamp(p[5], MIN, maxD()); rate = 5; },
     shake(a) { trauma = Math.min(1, trauma + a); },
     /** earthquake: the ground (with everything on it) is offset by a, which on screen is the camera offset by -a */
     setQuake(a) { quake[0] = a ? a[0] || 0 : 0; quake[1] = a ? a[1] || 0 : 0; },

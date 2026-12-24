@@ -67,7 +67,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   </div>
   <div class="pins" aria-hidden="true"></div><svg class="hotline" aria-hidden="true"><path class="h2"/><path class="h1"/></svg><div class="swing" aria-hidden="true">${TOOL_ICONS.hammer}</div>
   <div class="deck">
-    <div class="hint" hidden><p><b>Tap</b> to hit, <b>drag</b> to look, <b>pinch</b> to zoom. In Look, <b>double tap</b> to go in close.</p><button type="button" data-do="hintOk" aria-label="Dismiss">${ICONS.close}</button></div>
+    <div class="hint" hidden><p><b>Tap</b> to hit, <b>drag</b> to look, <b>two fingers</b> to slide, <b>pinch</b> to zoom, <b>double tap</b> to go in close.</p><button type="button" data-do="hintOk" aria-label="Dismiss">${ICONS.close}</button></div>
     <div class="switches">
       <button class="key sq pause-b" type="button" data-do="pause" aria-pressed="false" aria-label="Pause" title="Pause (Space)">${ICONS.pause}</button>
       <button class="key speed-b tn" type="button" data-do="speed" aria-label="Speed" title="Speed"></button>
@@ -75,7 +75,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
       <button class="key tg load-b" type="button" data-do="load" aria-pressed="false" aria-label="Load view" title="Load view (L)">${ICONS.load}<span>Load<span class="lv"> view</span></span><i class="lamp" style="background:${RAMP_CSS}"></i></button>
     </div>
     <div class="plate tray">
-      <div class="pane" data-p="look"><p class="say">Double tap any spot to go right up to it. Drag to orbit, pinch to zoom, two fingers to pan.</p><button class="btn" type="button" data-do="home">Reset view</button></div>
+      <div class="pane" data-p="look"><p class="say">Double tap any spot to go right up to it. Drag to orbit, two fingers to slide, pinch to zoom.</p><button class="btn" type="button" data-do="home">Reset view</button></div>
       <div class="pane" data-p="hammer">${slider('hammer', 'Swing', '<span class="ends"><span>Tap</span><span>Pound</span><span>Wreck</span><span>Absurd</span></span>')}</div>
       ${C4_TRAY}
       <div class="pane" data-p="ball">${slider('mass', 'Ball mass', '<span class="ends"><span>Quick</span><span>Heavy</span></span>')}<p class="say">Drag anywhere to pull the ball. Let go to swing it.</p></div>

@@ -56,7 +56,8 @@ export function createCameraRig() {
     orbit(dx, dy) { user(); const k = 1 - 0.35 * close(goal.dist); goal.yaw -= dx * 0.0062 * k; goal.pitch = clamp(goal.pitch + dy * 0.0050 * k, minPitch(goal.dist), 84 * RAD); },
     pan(dx, dy) {
       user(); const s = 2 * goal.dist * tanAt(goal.dist) / H, c = Math.cos(goal.yaw), n = Math.sin(goal.yaw); goal.x -= dx * s * c; goal.z += dx * s * n;
-      const ny = goal.y + dy * s, y = clamp(ny, 0.35, bld.height + 6), rest = clamp((ny - y) / Math.max(0.35, Math.sin(goal.pitch)), -6, 6); goal.y = y; goal.x -= rest * n; goal.z -= rest * c; keepIn();
+      // from the side the picture follows the finger up and down; looking steeply down, height would not show, so it slides over the ground instead
+      const flat = smooth(45 * RAD, 70 * RAD, goal.pitch), ny = goal.y + dy * s * (1 - flat) / Math.max(0.3, Math.cos(goal.pitch)), y = clamp(ny, 0.35, bld.height + 6), rest = clamp(((ny - y) * Math.cos(goal.pitch) + dy * s * flat) / Math.max(0.35, Math.sin(goal.pitch)), -9, 9); goal.y = y; goal.x -= rest * n; goal.z -= rest * c; keepIn();
     },
     zoom(f, cx = W / 2, cy = H / 2) {
       user();

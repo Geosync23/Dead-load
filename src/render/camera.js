@@ -72,7 +72,7 @@ export function createCameraRig() {
     getPose() { return [goal.x, goal.y, goal.z, goal.yaw, goal.pitch, goal.dist]; },
     /** glide to a recorded view */
     setPose(p) { [goal.x, goal.y, goal.z, goal.yaw, goal.pitch] = p; goal.dist = clamp(p[5], MIN, maxD()); rate = 5; },
-    shake(a) { trauma = Math.min(1, trauma + a); },
+    shake(a) { trauma = Math.min(1, trauma + a); }, get trauma() { return trauma; },
     /** earthquake: the ground (with everything on it) is offset by a, which on screen is the camera offset by -a */
     setQuake(a) { quake[0] = a ? a[0] || 0 : 0; quake[1] = a ? a[1] || 0 : 0; },
     update(dt) {

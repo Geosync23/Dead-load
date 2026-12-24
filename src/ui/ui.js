@@ -37,7 +37,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   const hud = $('#hud') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'hud' })), canvas = $('#view');
   const S = { // everything the player can set
     tool: 'hammer', hammer: .38, c4: .45, stagger: .12, lance: .5, winch: .6, wmass: .5, wh: .4, amp: .45, freq: .45, wave: .45, wpow: .45, mass: .5, speed: .42, dens: .72, rad: .45, time: 1, load: false,
-    tips: store.get('tips', false), sound: store.get('sound', true), buzz: store.get('buzz', true), smoke: store.get('smoke', 'classic'), hood: store.get('hood', true) !== false, mats: store.get('mats', {}) || {}, quality: quality || 'high', building: current || (buildings[0] && buildings[0].id),
+    tips: store.get('tips', false), sound: store.get('sound', true), buzz: store.get('buzz', true), smoke: store.get('smoke', 'classic'), hood: store.get('hood', true) !== false, camShake: store.get('camShake', 1), mats: store.get('mats', {}) || {}, quality: quality || 'high', building: current || (buildings[0] && buildings[0].id),
   };
   const speed = () => 15 + 145 * Math.pow(S.speed, 1.35), radius = () => .2 + .9 * S.rad, dens = () => density(S.dens);
   const cubic = v => Math.round(v / (v < 100 ? 1 : 10)) * (v < 100 ? 1 : 10) >= 1 ? (Math.round(v / (v < 100 ? 1 : 10)) * (v < 100 ? 1 : 10)).toLocaleString('en-US') + ' m³' : '0 m³';
@@ -346,6 +346,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
       b.innerHTML = `${session ? `<div class="row two"><button class="btn" type="button" data-do="setups">${ICONS.save}Saved setups</button><button class="btn" type="button" data-do="replays">${ICONS.film}Replays</button></div>` : ''}<div class="row q"><span><b>Quality</b><small>Lower it if the game stutters.</small></span><div class="seg" role="radiogroup" aria-label="Quality">${[['low', 'Low'], ['med', 'Medium'], ['high', 'High']].map(([v, t]) => `<button type="button" role="radio" data-q="${v}" class="${S.quality === v ? 'on' : ''}" aria-checked="${S.quality === v}">${t}</button>`).join('')}</div></div>
         <div class="row q"><span><b>Smoke</b><small class="sm-t">${smokeText()}</small></span><div class="seg" role="radiogroup" aria-label="Smoke">${[['classic', 'Classic'], ['volumetric', 'Volumetric']].map(([v, t]) => `<button type="button" role="radio" data-smoke="${v}" class="${S.smoke === v ? 'on' : ''}" aria-checked="${S.smoke === v}">${t}</button>`).join('')}</div></div>
         <div class="row q"><span><b>Neighbourhood</b><small class="hd-t">${hoodText()}</small></span><div class="seg" role="radiogroup" aria-label="Neighbourhood">${[[true, 'Destructible'], [false, 'Scenery']].map(([v, t]) => `<button type="button" role="radio" data-hood="${v ? 1 : 0}" class="${S.hood === v ? 'on' : ''}" aria-checked="${S.hood === v}">${t}</button>`).join('')}</div></div>
+        <div class="row q"><span><b>Camera shake</b><small>Big hits only. A long rumble stays gentle.</small></span><div class="seg" role="radiogroup" aria-label="Camera shake">${[[0, 'Off'], [.5, 'Light'], [1, 'Full']].map(([v, t]) => `<button type="button" role="radio" data-shake="${v}" class="${S.camShake === v ? 'on' : ''}" aria-checked="${S.camShake === v}">${t}</button>`).join('')}</div></div>
         ${row('Sound', 'sound', 'Impacts, creaks and the city.')}${row('Tips', 'tips', 'Mark the columns worth hitting.')}${navigator.vibrate ? row('Vibration', 'buzz', 'A tap in the hand with every hit.') : ''}
         <div class="row ends2"><button class="btn" type="button" data-do="home">Reset view</button><button class="btn" type="button" data-do="clearBalls">Clear cannonballs</button><button class="btn" type="button" data-do="hintShow">Show controls</button></div>`;
     }
@@ -391,11 +392,14 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     else if (d.hood) { setHood(d.hood === '1'); }
     else if (d.kind) { siteKind = d.kind; click('toggle'); paintStreet(); }
     else if (d.smoke) { setSmoke(d.smoke); click('toggle'); }
+    else if (d.shake) { setShake(+d.shake); click('toggle'); }
     else if (d.set) { const v = !S[d.set]; if (d.set === 'tips') setTips(v); else { S[d.set] = v; store.set(d.set, v); if (d.set === 'sound') audio.setMuted(!v); click('toggle'); if (d.set === 'buzz') buzz(20); } b.setAttribute('aria-checked', v); }
   });
   hud.addEventListener('change', e => { if (saved && e.target.dataset.name) saved.rename(e.target); });
   hud.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.name) e.target.blur(); });
   const hoodText = () => S.hood ? 'Houses, cars and trees can go too.' : 'Untouchable. Lighter on the phone.';
+  const setShake = v => { S.camShake = v; store.set('camShake', v); fx.setShake && fx.setShake(v); for (const x of hud.querySelectorAll('[data-shake]')) { const on = +x.dataset.shake === v; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); } };
+  fx.setShake && fx.setShake(S.camShake);
   /** read by main.js when it builds; an untouched site is rebuilt at once, a run in progress is left alone */
   function setHood(v) {
     if (v === S.hood) return; S.hood = v; store.set('hood', v); click('toggle'); for (const x of hud.querySelectorAll('[data-hood]')) { const on = (x.dataset.hood === '1') === v; x.classList.toggle('on', on); x.setAttribute('aria-checked', on); } const t = $('.hd-t', hud); if (t) t.textContent = hoodText();

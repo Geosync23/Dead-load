@@ -24,7 +24,7 @@ export function createFX(world) {
   const sun = { dir: new THREE.Vector3(.6, .45, .5).normalize(), col: new THREE.Color(1.5, 1.2, .9), sky: new THREE.Color(.50, .53, .58) };
   const smoke = new Smoke(TIER.high.smoke, sun), glow = new Glow(TIER.high.glow), crumbs = new Crumbs(TIER.high.crumbs), glass = new Glass(TIER.high.glass, sun);
   scene.add(crumbs.mesh, glass.mesh, smoke.mesh, glow.mesh);
-  let T = TIER.high, time = 0, scale = 1, shake = 0, shakeOut = 0, groundE = 0, roll = null, dim = 1, dimTo = 1, idle = 9, big = 0, tierName = 'high', ringCd = 0, tokens = 60, budgeted = false, thin = 1, lastNow = 0, jolt = .5;
+  let T = TIER.high, time = 0, scale = 1, shake = 0, shakeOut = 0, groundE = 0, roll = null, dim = 1, dimTo = 1, idle = 9, big = 0, tierName = 'high', ringCd = 0, tokens = 60, budgeted = false, thin = 1, lastNow = 0, jolt = .5, calm = 1, shakeAmount = 1;
   const cells = new Map(), v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
 
   // -- helpers ---------------------------------------------------------------------------------
@@ -89,12 +89,12 @@ export function createFX(world) {
       case 'dust': cell(ev.p, K_DUST, ev.s ?? .4, ev.v); break;
       case 'powder': cell(ev.p, K_POW, ev.s ?? .5); break;
       case 'crack': cell(ev.p, K_CRACK, ev.f ?? .3); break;
-      case 'impact': if (ev.m === 'steel') { const f = ev.f ?? .3; if (f > .12) { sparks(ev.p, 4 + f * 18, 3 + f * 6, null, 1.1); if (R() < f) scraps(ev.p, 4, .3, 1.5, .05, SCALE, [0, 0, 0], .5); } if (ev.p[1] < 2.5) groundE += f * .5; if (f > .5) addShake(f * .12, ev.p); break; } cell(ev.p, ev.m === 'ball' ? K_BALL : K_IMP, ev.f ?? .3); if (ev.p[1] < 2.5) groundE += (ev.f || 0) * (ev.m === 'prop' ? .2 : 1); break;
+      case 'impact': if (ev.m === 'steel') { const f = ev.f ?? .3; if (f > .12) { sparks(ev.p, 4 + f * 18, 3 + f * 6, null, 1.1); if (R() < f) scraps(ev.p, 4, .3, 1.5, .05, SCALE, [0, 0, 0], .5); } if (ev.p[1] < 2.5) groundE += f * .5; if (f > .5 && jolt > 0) { jolt -= f * .06; addShake(f * .06, ev.p); } break; } cell(ev.p, ev.m === 'ball' ? K_BALL : K_IMP, ev.f ?? .3); if (ev.p[1] < 2.5) groundE += (ev.f || 0) * (ev.m === 'prop' ? .2 : 1); break;
       case 'creak': puff(ev.p, .5 * (ev.f ?? .5), .3, .15, .22, .2, 1.6, .4, null, { vy: -.7, buoy: -.5 }); break; // grit trickling from a joint
       case 'glass': { const i = world.paneInfo && world.paneInfo(ev.id); if (i && i.c) glass.shatter(i.c, ev.p, ev.v, ev.imp); break; }
       case 'blast': blasts.push(ev); break;
       case 'lance': lance(ev); break;
-      case 'slam': { const k = ev.k ?? .5, p = ev.p; groundRing(p[0], p[2], 4 + k * 6, 8 + k * 12, 14 + k * 16, 1.8 + k * 1.8, .5 + k * .2); glow.add(GROUND, p[0], .25, p[2], 0, 0, 0, 5, .9, .8, .65, .5, 26 + k * 20); chips([p[0], .3, p[2]], 30 * k, 9, .1, null, 1.3); addShake(.5 + k * 1.1, p); groundE += k * 5; break; }
+      case 'slam': { const k = ev.k ?? .5, p = ev.p; groundRing(p[0], p[2], 4 + k * 6, 8 + k * 12, 14 + k * 16, 1.8 + k * 1.8, .5 + k * .2); glow.add(GROUND, p[0], .25, p[2], 0, 0, 0, 5, .9, .8, .65, .5, 26 + k * 20); chips([p[0], .3, p[2]], 30 * k, 9, .1, null, 1.3); addShake(.3 + k * .6, p); groundE += k * 5; break; }
       case 'steelBend': if (ev.p) { scraps(ev.p, 5, .3, .9, .05, SCALE, [0, 0, 0], .3); if (R() < .5) sparks(ev.p, 4, 2.4, null, .8); } break;
       case 'clang': hit({ tool: 'hammer', m: 'steel', p: ev.p, n: ev.n, k: ev.k }); break;
       case 'steelTear': if (ev.p) metalTear(ev.p); break;
@@ -170,7 +170,7 @@ export function createFX(world) {
   // flakes of paint and mill scale
   const SCALE = [[.42, .2, .13], [.3, .16, .12], [.22, .21, .21], [.48, .3, .2]];
   function metalTear(p) {
-    sparks(p, 34, 7.5, null, 1.5); sparks(p, 14, 3, [0, -1, 0], 1.2); glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, .7, 6, 3.6, 1.5, .1, 2); scraps(p, 9, .3, 2.2, .06, SCALE, [0, 0, 0], .6); puff(p, 1, .15, .5, .2, .4, .8, .3); addShake(.05, p);
+    sparks(p, 34, 7.5, null, 1.5); sparks(p, 14, 3, [0, -1, 0], 1.2); glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, .7, 6, 3.6, 1.5, .1, 2); scraps(p, 9, .3, 2.2, .06, SCALE, [0, 0, 0], .6); puff(p, 1, .15, .5, .2, .4, .8, .3);
   }
   function hit(ev) {
     const p = ev.p, n = ev.n || [0, 1, 0], k = Math.max(.08, ev.k ?? .3);
@@ -268,6 +268,8 @@ export function createFX(world) {
     event, volume,
     /** 'classic' (cards) or 'volumetric'; onFail is called if this device cannot hold it */
     setSmoke(mode, onFail) { if (onFail) volume.onFail = onFail; volume.enable(mode === 'volumetric' && !!world.addPass, tierName === 'low' ? 1 : 0); },
+    /** 0 off .. 1 full */
+    setShake(v) { shakeAmount = v; },
     /** stats.quake while the shaker runs, else null */
     setQuake(q, amp) { quake = q; qAmp = amp || 0; },
     muzzle(o, d) { muzzle(o, d); },
@@ -287,7 +289,9 @@ export function createFX(world) {
       if (t > 0) for (let n = Math.ceil(t / .05), i = 0; i < n; i++) { crumbs.update(t / n); glass.update(t / n); glow.update(t / n); }
       smoke.update(t, cam, time); smoke.uni.uVol.value = volume.cards ? 0 : 1; volume.update(t, dim);
       crumbs.mesh.material.color.setScalar(.15 + .85 * dim); if (dim < .5) crumbs.mesh.count = Math.ceil(crumbs.count * .35); // load view: keep the structure readable
-      if (shake > .012 && world.shake) { world.shake(Math.min(1.5, shake)); } shake = 0;
+      // The camera gets used to it: a hit out of the quiet lands in full, what follows is felt less and less, and a long rumble is only a tremble.
+      calm = Math.min(1, calm + dt * .22);
+      if (shake > .012 && world.shake) { const hit = Math.min(1, shake), out = hit * (hit > .35 ? .3 + .7 * calm : calm * calm) * shakeAmount, now = world.shaking || 0; calm = Math.max(0, calm - hit * .55); if (out > now) world.shake(out - now); } shake = 0;
     },
     clear() { cells.clear(); fires.length = 0; blasts.length = 0; quake = null; groundE = 0; shake = 0; smoke.clear(); glow.clear(); crumbs.clear(); glass.clear(); },
     get counts() { return { smoke: smoke.n, idle, fill: smoke.fill, glow: glow.n, crumbs: crumbs.count, glass: glass.count, moving: crumbs.act.length + glass.act.length }; },

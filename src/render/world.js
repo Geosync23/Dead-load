@@ -130,7 +130,7 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
       world.stats.calls = renderer.info.render.calls; world.stats.tris = renderer.info.render.triangles; world.stats.scale = post.scale; world.stats.ms = stat.ema;
     },
     stats: { calls: 0, tris: 0, scale: 1, ms: 16, city: city.detail },
-    shake(a) { rig.shake(a); },
+    shake(a) { rig.shake(a); }, get shaking() { return rig.trauma; },
     focus(b, instant) { rig.focus(b, instant); },
     orbit: (x, y) => rig.orbit(x, y), pan: (x, y) => rig.pan(x, y), zoom: (f, x, y) => rig.zoom(f, x, y), resetView: () => rig.home(),
     /** close-up view (CONTRACT2 section 5) */

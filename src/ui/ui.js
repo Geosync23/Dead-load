@@ -209,8 +209,8 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   // where the finger goes (or at the building, as long as the finger has hardly moved).
   let aimFrom = null, aim = null, foot = null, tall = 20;
   function ground(x, y) { const r = input.ray(x, y); if (r.d[1] > -.02) return null; const t = -r.o[1] / r.d[1]; return [r.o[0] + r.d[0] * t, r.o[2] + r.d[2] * t]; }
-  function onBuilding(x, y) { const r = input.ray(x, y), F = foot || [14, 12], lo = [-F[0] / 2, 0, -F[1] / 2], hi = [F[0] / 2, tall, F[1] / 2]; let a = 0, b = 1e9; for (let k = 0; k < 3; k++) { const u = (lo[k] - r.o[k]) / r.d[k], v = (hi[k] - r.o[k]) / r.d[k]; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); } return a < b; }
-  function aimStart(c) { const r = input.ray(c.sx, c.sy); if (onBuilding(c.sx, c.sy)) aimFrom = { swing: Math.atan2(r.o[0], r.o[2]) }; else { const g = ground(c.sx, c.sy); aimFrom = g ? { at: g } : null; } }
+  function overTarget(x, y) { const r = input.ray(x, y), F = foot || [14, 12], lo = [-F[0] / 2, 0, -F[1] / 2], hi = [F[0] / 2, tall, F[1] / 2]; let a = 0, b = 1e9; for (let k = 0; k < 3; k++) { const u = (lo[k] - r.o[k]) / r.d[k], v = (hi[k] - r.o[k]) / r.d[k]; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); } return a < b; }
+  function aimStart(c) { const r = input.ray(c.sx, c.sy); if (overTarget(c.sx, c.sy)) aimFrom = { swing: Math.atan2(r.o[0], r.o[2]) }; else { const g = ground(c.sx, c.sy); aimFrom = g ? { at: g } : null; } }
   function aimAt(c) {
     if (!aimFrom) return; const V = 400 + 2200 * S.wave ** 1.3, R = Math.cbrt(V / (Math.PI * 1.44)), F = foot || [14, 12], keep = v => v.map(q => Math.max(-34 + R, Math.min(52, q))); let p, to = [0, 0];
     const clear = (p, u) => { for (let i = 0; i < 90 && Math.abs(p[0]) < F[0] / 2 + R + 3 && Math.abs(p[1]) < F[1] / 2 + R + 3; i++) { p[0] += u[0] * .6; p[1] += u[1] * .6; } return p; };

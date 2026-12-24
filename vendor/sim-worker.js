@@ -11498,6 +11498,15 @@
       const { sim, ...b2 } = this.B;
       return b2;
     }
+    /** the physics engine lives outside the garbage collector: give its memory back */
+    dispose() {
+      try {
+        this.eq.free();
+        this.world.free();
+      } catch {
+      }
+      this.world = null;
+    }
     rand(a2, b2) {
       return a2 + (b2 - a2) * this.rnd();
     }
@@ -13527,7 +13536,13 @@
       this.mode = "live";
       this.ff = 0;
     }
+    drop() {
+      const s2 = this.sim;
+      this.sim = null;
+      s2?.dispose();
+    }
     build(m2) {
+      this.drop();
       const s2 = new Sim(m2.building, m2.seed || 1, m2.quality || "high", m2.hood !== false);
       for (let i2 = 0; i2 < 4; i2++) s2.step();
       s2.events.length = 0;
@@ -13548,7 +13563,8 @@
     }
     async msg(m2) {
       if (m2.c === "init") {
-        this.sim = null;
+        this.post({ type: "ack", token: m2.token }, []);
+        this.drop();
         this.q = [];
         this.mode = "live";
         this.ff = 0;

@@ -6,13 +6,14 @@ import {Recorder,checkTape,QUIET,SIM_BUILD} from './tape.js';
 const KEEP=new Set(['glass','c4','c4off','c4g','ball','ballGone','rebar','rebarSnap','cut','propBreak','winchOn','down']); // what the picture still needs after rushing past it
 export class Loop{
   constructor(post){this.post=post;this.sim=null;this.scale=1;this.acc=0;this.last=0;this.q=[];this.err=0;this.mode='live';this.ff=0;}
+  drop(){const s=this.sim;this.sim=null;s?.dispose();}
   build(m){
-    const s=new Sim(m.building,m.seed||1,m.quality||'high',m.hood!==false);for(let i=0;i<4;i++)s.step();s.events.length=0;
+    this.drop();    const s=new Sim(m.building,m.seed||1,m.quality||'high',m.hood!==false);for(let i=0;i<4;i++)s.step();s.events.length=0;
     const b=s.built();b.props=s.B.props;b.token=m.token;b.replay=!!m.tape;this.post(b,[b.geo.pos.buffer,b.geo.nrm.buffer,b.geo.mat.buffer,b.geo.cid.buffer,b.geo.idx.buffer]);const f=s.frame();f.token=m.token;this.sim=s;this.token=m.token;this.send(f);this.err=0;this.last=performance.now();this.acc=0;
     this.rec=new Recorder({building:m.building,seed:m.seed||1,quality:m.quality||'high',hood:m.hood!==false});}
   async msg(m){
     if(m.c==='init'){
-      this.sim=null;this.q=[];this.mode='live';this.ff=0;this.tape=null;try{await ready();
+      this.post({type:'ack',token:m.token},[]);this.drop();this.q=[];this.mode='live';this.ff=0;this.tape=null;try{await ready();
         if(m.tape){const t=checkTape(m.tape);m={...m,building:t.building,seed:t.seed,quality:t.quality,hood:t.hood};this.tape=t;this.i=0;this.drift=t.sim!==SIM_BUILD;this.mode='replay';}
         this.src=m;this.build(m);if(this.tape&&m.mode==='state'){this.ff=this.tape.n;this.goal='live';this.jump=true;}}
       catch(e){this.tape=null;this.mode='live';this.post({type:'error',message:String(e&&e.message||e),tape:!!m.tape,token:m.token},[]);}

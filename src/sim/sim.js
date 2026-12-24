@@ -52,6 +52,8 @@ export class Sim{
     this.onto=new Map();this.calmT=0;this.still=false;this.touched=false;this.rested=0;this.chOut=null;this.hash=0;this.solverQuiet=0;this.births=[];this.plan=new Planner(this);this.gear=new Gear(this);this.qname=quality;this.water=new Water(this);
   }
   built(){const{sim,...b}=this.B;return b;}
+  /** the physics engine lives outside the garbage collector: give its memory back */
+  dispose(){try{this.eq.free();this.world.free();}catch{}this.world=null;}
   rand(a,b){return a+(b-a)*this.rnd();}
   emit(e){if(this.calmT>90&&(e.e==='dust'||e.e==='powder')&&e.s){const k=1-(this.calmT-90)/170;if(k<=.05)return;e.s*=k;} // grinding rubble in an otherwise quiet heap raises nothing
     if((e.e==='dust'||e.e==='powder')&&this.water?.on&&e.p&&this.water.wet(e.p)){if(this.rnd()<.75)return;e.s*=.35;} // soaked concrete does not raise dust

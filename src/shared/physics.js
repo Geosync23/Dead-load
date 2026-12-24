@@ -1,5 +1,6 @@
 // Every number worth playing with, in one place. The simulation reads them as P.<id>, the lab builds its sliders from this table,
 // recordings store what differs from the default. Defaults ARE the shipped game.
+// toggle: shown as a switch (0 or 1); old: it brings back how the game used to behave, marked as such.
 // live: takes effect at once; otherwise with the next rebuild. log: slider moves by ratio.
 const p = (id, group, label, min, max, def, o = {}) => ({ id, group, label, min, max, def, live: true, ...o });
 export const GROUPS = [
@@ -23,7 +24,8 @@ export const PARAMS = [
   p('mass', 'frame', 'Weight of the material', .3, 4, 1, { log: true, unit: '×', live: false }),
   p('sag', 'frame', 'Visible sagging', 0, 20, 5, { unit: '×' }),
 
-  p('tipDrag', 'fall', 'Brake on slow, large pieces', 0, 1.5, .6, { note: 'Large pieces that have moved slowly for a moment are braked. This is why a tipping tower arrives gently. 0 lets it swing down freely' }),
+  p('oldBrake', 'fall', 'Brake towers while they tip', 0, 1, 0, { step: 1, toggle: true, old: true, note: 'How it was before: a tower that starts to tip is slowed down like settling rubble. Off: only what has landed is braked' }),
+  p('tipDrag', 'fall', 'Brake on large pieces that have landed', 0, 1.5, .6, { note: 'Helps big rubble come to rest' }),
   p('tipSpin', 'fall', 'Brake on their rotation', 0, 3, 1, { note: 'The same for turning over' }),
   p('topple', 'fall', 'Swing over faster', 0, 4, 0, { note: 'Once a large part leans, it topples with extra force. Real towers start slowly; this one does not wait' }),
   p('whole', 'fall', 'Large parts stay in one piece', .2, 6, 1, { log: true, unit: '×', note: 'High: a tower comes down as one body. Low: it crumbles on the way' }),
@@ -44,6 +46,8 @@ export const PARAMS = [
   p('rebar', 'steel', 'Rebar strength', 0, 8, 1, { unit: '×' }),
   p('rebarBend', 'steel', 'Rebar bending resistance', 0, 8, 1, { unit: '×' }),
   p('rebarLen', 'steel', 'Rebar stretch before it snaps', .3, 4, 1, { unit: '×' }),
+  p('oldHinge', 'steel', 'Folded steel holds on to the end', 0, 1, 0, { step: 1, toggle: true, old: true, note: 'How it was before: a folded joint keeps its full strength until it is stretched apart, and can hold up a falling tower. Off: it weakens as it turns and carries' }),
+  p('hingeFade', 'steel', 'How quickly folded steel gives way', .1, 5, 1, { log: true, unit: '×', note: 'High: one groan and it lets go. Low: it hangs on. No effect while the old way is on' }),
   p('steelYield', 'steel', 'Steel strength', .2, 5, 1, { log: true, unit: '×' }),
   p('steelBend', 'steel', 'Steel bending resistance', .1, 8, 1, { log: true, unit: '×', note: 'Low: beams fold like wire. High: they spring the building apart' }),
   p('steelTough', 'steel', 'How far steel bends before it tears', .2, 5, 1, { log: true, unit: '×' }),
@@ -74,8 +78,9 @@ export const byId = Object.fromEntries(PARAMS.map(q => [q.id, q]));
 export function cleanPhysics(o) { const r = {}; for (const q of PARAMS) { const v = o?.[q.id]; if (typeof v === 'number' && Number.isFinite(v)) { const w = Math.round(Math.min(q.max, Math.max(q.min, v)) * 1e4) / 1e4; if (Math.abs(w - q.def) > 1e-6) r[q.id] = w; } } return r; }
 export const PRESETS = [
   { id: 'default', name: 'Default', text: 'The game as it is', set: {} },
-  { id: 'heavy', name: 'Heavy fall', text: 'Tall buildings swing over and hit hard', set: { topple: 1.5, tipDrag: 0, tipSpin: 0, air: .005, maxSpeed: 75, slam: 3, quakeOnHit: .8, hinge: 1.6 } },
-  { id: 'hollywood', name: 'Hollywood', text: 'Everything, more', set: { topple: 3, tipDrag: 0, tipSpin: 0, slam: 6, quakeOnHit: 1.8, blastPower: 1.8, blastPush: 2.5, maxSpeed: 90, dust: 1.8, impact: 1.6 } },
+  { id: 'old', name: 'Old way', text: 'As it was before: tipping towers are braked, folded steel never tires', set: { oldBrake: 1, oldHinge: 1 } },
+  { id: 'heavy', name: 'Heavy fall', text: 'Tall buildings swing over and hit hard', set: { topple: 1.5, air: .005, maxSpeed: 75, slam: 3, quakeOnHit: .8, hinge: 1.6 } },
+  { id: 'hollywood', name: 'Hollywood', text: 'Everything, more', set: { topple: 3, slam: 6, quakeOnHit: 1.8, blastPower: 1.8, blastPush: 2.5, maxSpeed: 90, dust: 1.8, impact: 1.6 } },
   { id: 'brittle', name: 'Biscuit', text: 'One tap and it crumbles', set: { strength: .45, whole: .4, powder: .8, pieces: 8, creep: 3, reserve: .8 } },
   { id: 'rubber', name: 'Rubber', text: 'Soft joints, strong steel', set: { bounce: .6, rebar: 6, rebarBend: .3, rebarLen: 4, whole: 3, sag: 15 } },
   { id: 'moon', name: 'Moon', text: 'One sixth of the weight, all of the fun', set: { gravity: 1.62, air: 0, maxSpeed: 80 } },

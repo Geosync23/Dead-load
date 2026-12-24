@@ -35,7 +35,8 @@ What happens once it lets go.
 
 | id | Label | Range | Default | Acts | Note |
 | --- | --- | --- | --- | --- | --- |
-| `tipDrag` | Brake on slow, large pieces | 0 to 1.5 | 0.6 | at once | Large pieces that have moved slowly for a moment are braked. This is why a tipping tower arrives gently. 0 lets it swing down freely |
+| `oldBrake` | Brake towers while they tip | 0 to 1 | 0 | at once | How it was before: a tower that starts to tip is slowed down like settling rubble. Off: only what has landed is braked |
+| `tipDrag` | Brake on large pieces that have landed | 0 to 1.5 | 0.6 | at once | Helps big rubble come to rest |
 | `tipSpin` | Brake on their rotation | 0 to 3 | 1 | at once | The same for turning over |
 | `topple` | Swing over faster | 0 to 4 | 0 | at once | Once a large part leans, it topples with extra force. Real towers start slowly; this one does not wait |
 | `whole` | Large parts stay in one piece | 0.2 to 6 ×, by ratio | 1 | at once | High: a tower comes down as one body. Low: it crumbles on the way |
@@ -66,6 +67,8 @@ What bends before it breaks.
 | `rebar` | Rebar strength | 0 to 8 × | 1 | at once |  |
 | `rebarBend` | Rebar bending resistance | 0 to 8 × | 1 | at once |  |
 | `rebarLen` | Rebar stretch before it snaps | 0.3 to 4 × | 1 | at once |  |
+| `oldHinge` | Folded steel holds on to the end | 0 to 1 | 0 | at once | How it was before: a folded joint keeps its full strength until it is stretched apart, and can hold up a falling tower. Off: it weakens as it turns and carries |
+| `hingeFade` | How quickly folded steel gives way | 0.1 to 5 ×, by ratio | 1 | at once | High: one groan and it lets go. Low: it hangs on. No effect while the old way is on |
 | `steelYield` | Steel strength | 0.2 to 5 ×, by ratio | 1 | at once |  |
 | `steelBend` | Steel bending resistance | 0.1 to 8 ×, by ratio | 1 | at once | Low: beams fold like wire. High: they spring the building apart |
 | `steelTough` | How far steel bends before it tears | 0.2 to 5 ×, by ratio | 1 | at once |  |
@@ -108,8 +111,9 @@ Physics nobody asked for.
 | Preset | Idea | Changes |
 | --- | --- | --- |
 | Default | The game as it is | none |
-| Heavy fall | Tall buildings swing over and hit hard | `topple` 1.5, `tipDrag` 0, `tipSpin` 0, `air` 0.005, `maxSpeed` 75, `slam` 3, `quakeOnHit` 0.8, `hinge` 1.6 |
-| Hollywood | Everything, more | `topple` 3, `tipDrag` 0, `tipSpin` 0, `slam` 6, `quakeOnHit` 1.8, `blastPower` 1.8, `blastPush` 2.5, `maxSpeed` 90, `dust` 1.8, `impact` 1.6 |
+| Old way | As it was before: tipping towers are braked, folded steel never tires | `oldBrake` 1, `oldHinge` 1 |
+| Heavy fall | Tall buildings swing over and hit hard | `topple` 1.5, `air` 0.005, `maxSpeed` 75, `slam` 3, `quakeOnHit` 0.8, `hinge` 1.6 |
+| Hollywood | Everything, more | `topple` 3, `slam` 6, `quakeOnHit` 1.8, `blastPower` 1.8, `blastPush` 2.5, `maxSpeed` 90, `dust` 1.8, `impact` 1.6 |
 | Biscuit | One tap and it crumbles | `strength` 0.45, `whole` 0.4, `powder` 0.8, `pieces` 8, `creep` 3, `reserve` 0.8 |
 | Rubber | Soft joints, strong steel | `bounce` 0.6, `rebar` 6, `rebarBend` 0.3, `rebarLen` 4, `whole` 3, `sag` 15 |
 | Moon | One sixth of the weight, all of the fun | `gravity` 1.62, `air` 0, `maxSpeed` 80 |

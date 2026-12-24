@@ -7,7 +7,7 @@ The load on every joint of the structure is solved live. Damage builds up under 
 - 21 buildings, from a corner house to an 88 m steel tower; most of them in three materials
 - Sledgehammer, C4 with patterns and timed groups, wrecking ball, cannon, cutter, thermal lance, winch, drop weight, earthquake, and a giant bucket of water
 - A neighbourhood that can be destroyed as well
-- Load view, exact replays, save slots, and a physics lab with 53 dials
+- Load view, exact replays, save slots, and a physics lab with 56 dials
 
 ## Run it
 

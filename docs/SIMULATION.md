@@ -31,7 +31,7 @@ Above `creepAt` (0.72) a bond wears at a rate that grows steeply with overload, 
 
 ## Steel
 - Members are chunks about 1.3 to 2 m long (`steel: true`), never shattered. Bond kind 2; braces are kind 3, bonds between two chunks that do not touch.
-- `yields`: past its strength a joint keeps carrying that load and stretches (stiffness is reduced step by step), so load moves on. After enough stretching it becomes a **hinge**: the bond is cut and one strong link remains (`steelBroke` -> `newLinks` -> `stepLinks`). It holds with a capped force and bending moment until it is stretched too far (`snapped`, event `steelTear`).
+- `yields`: past its strength a joint keeps carrying that load and stretches (stiffness is reduced step by step), so load moves on. After enough stretching it becomes a **hinge**: the bond is cut and one strong link remains (`steelBroke` -> `newLinks` -> `stepLinks`). It holds with a capped force and bending moment, tires as it turns and carries (`wear`), and tears when it is worn out or stretched too far (`snapped`, event `steelTear`). Pulls on a link take leverage into account (`lever`), or large parts spin up.
 - Cut, melted or blown joints get no hinge. A charge must sit on the steel to sever it.
 - A blow bends a member at its weakest joint; it must not take all joints at once, or columns turn into flying stubs.
 - **Two-level solver.** Plain iteration needs over 1000 rounds to notice that a tall stiff frame is tipping, so towers used to stand on legs that were gone. `Coarse` also moves storey-high blocks as rigid bodies in a small exact solve; about 60 rounds are enough, with the same answer. Only used when steel is present, so the other materials are bit for bit unchanged. `test/conv.mjs` shows both.
@@ -44,7 +44,7 @@ Above `creepAt` (0.72) a bond wears at a rate that grows steeply with overload, 
 
 ## Coming to rest
 One wobbling piece keeps a whole heap awake in a physics engine. So:
-- Pieces that were slow for about 0.75 s get strong damping (`sync`, `touch > 45`). **Side effect: large, slowly tipping towers are braked too** (`tipDrag`, `tipSpin`). See `HANDOFF.md`.
+- Pieces that were slow for about 0.75 s get strong damping (`sync`, `touch > 45`). Large parts only once they have `landed`: low, or quiet for seconds without gaining speed. Before build 11 tipping towers were braked too (switch `oldBrake`).
 - What rests on the ground or on something at rest is **frozen** (`tryFreeze`) and costs nothing. `thaw`, `release` and `letGo` free it when it is hit or loses its support.
 - `calmT` counts quiet steps; dust fades with it. When nothing moves at all the sim is `still` and stops stepping.
 - Tests that act on the sim directly must reset this: `m.touched = true; m.still = false; m.rested = 0; m.calmT = 0`.
@@ -59,7 +59,7 @@ Particles for moving water, a height field (128 x 128 cells of 1 m) for calm wat
 Houses are ordinary chunks flagged with `nb`, asleep until something hits them (`rouse`); on first waking their members are sized once. `lull` puts them back to sleep. Street things are fixed bodies until touched.
 
 ## Lab
-`src/shared/physics.js` lists every dial with range, default and whether it acts at once. `Lab.apply` pushes values into the engine; code reads `this.P.<id>`. Defaults must reproduce the shipped game exactly. To add one: a line in `PARAMS`, use it in the sim, `npm run docs`. The UI picks it up by itself.
+`src/shared/physics.js` lists every dial with range, default and whether it acts at once. `Lab.apply` pushes values into the engine; code reads `this.P.<id>`. Defaults must reproduce the shipped game exactly. `toggle` makes a dial a switch, `old` marks it as former behaviour. To add one: a line in `PARAMS`, use it in the sim, `npm run docs`. The UI picks it up by itself.
 `bench` repeats the same demolition; `stat` reports the largest falling part.
 
 ## Repeatability

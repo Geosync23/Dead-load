@@ -12158,7 +12158,8 @@
     p2("soft", "frame", "Softening", 0, 1, 0.8, { note: "How much a cracked joint sheds its load to its neighbours" }),
     p2("mass", "frame", "Weight of the material", 0.3, 4, 1, { log: true, unit: "\xD7", live: false }),
     p2("sag", "frame", "Visible sagging", 0, 20, 5, { unit: "\xD7" }),
-    p2("tipDrag", "fall", "Brake on slow, large pieces", 0, 1.5, 0.6, { note: "Large pieces that have moved slowly for a moment are braked. This is why a tipping tower arrives gently. 0 lets it swing down freely" }),
+    p2("oldBrake", "fall", "Brake towers while they tip", 0, 1, 0, { step: 1, toggle: true, old: true, note: "How it was before: a tower that starts to tip is slowed down like settling rubble. Off: only what has landed is braked" }),
+    p2("tipDrag", "fall", "Brake on large pieces that have landed", 0, 1.5, 0.6, { note: "Helps big rubble come to rest" }),
     p2("tipSpin", "fall", "Brake on their rotation", 0, 3, 1, { note: "The same for turning over" }),
     p2("topple", "fall", "Swing over faster", 0, 4, 0, { note: "Once a large part leans, it topples with extra force. Real towers start slowly; this one does not wait" }),
     p2("whole", "fall", "Large parts stay in one piece", 0.2, 6, 1, { log: true, unit: "\xD7", note: "High: a tower comes down as one body. Low: it crumbles on the way" }),
@@ -12177,6 +12178,8 @@
     p2("rebar", "steel", "Rebar strength", 0, 8, 1, { unit: "\xD7" }),
     p2("rebarBend", "steel", "Rebar bending resistance", 0, 8, 1, { unit: "\xD7" }),
     p2("rebarLen", "steel", "Rebar stretch before it snaps", 0.3, 4, 1, { unit: "\xD7" }),
+    p2("oldHinge", "steel", "Folded steel holds on to the end", 0, 1, 0, { step: 1, toggle: true, old: true, note: "How it was before: a folded joint keeps its full strength until it is stretched apart, and can hold up a falling tower. Off: it weakens as it turns and carries" }),
+    p2("hingeFade", "steel", "How quickly folded steel gives way", 0.1, 5, 1, { log: true, unit: "\xD7", note: "High: one groan and it lets go. Low: it hangs on. No effect while the old way is on" }),
     p2("steelYield", "steel", "Steel strength", 0.2, 5, 1, { log: true, unit: "\xD7" }),
     p2("steelBend", "steel", "Steel bending resistance", 0.1, 8, 1, { log: true, unit: "\xD7", note: "Low: beams fold like wire. High: they spring the building apart" }),
     p2("steelTough", "steel", "How far steel bends before it tears", 0.2, 5, 1, { log: true, unit: "\xD7" }),
@@ -13326,7 +13329,7 @@
           r2.quiet = d2 < lim && a2 < (big ? 2e-5 : lim * 0.06) ? (r2.quiet || 0) + 1 : 0;
         }
         r2.p0 = [r2.cw[0], r2.cw[1], r2.cw[2], r2.q[0], r2.q[1], r2.q[2], r2.q[3]];
-        if (r2.quiet >= 2 && (r2.nodes.length <= 8 || ct > 120) && this.tryFreeze(s2, r2)) r2.p0 = null;
+        if (r2.quiet >= 2 && (r2.nodes.length <= 8 || ct > 120 && (!r2.gain || this.P.oldBrake)) && this.tryFreeze(s2, r2)) r2.p0 = null;
       }
     }
     evict() {
@@ -14388,7 +14391,7 @@
       this.latent = keep;
     }
     stepLinks() {
-      const S2 = this.S, out = [], pa = [0, 0, 0], pb = [0, 0, 0], cnt = this.lc || (this.lc = new Uint16Array(MAX_SLOTS));
+      const S2 = this.S, fade = this.P.oldHinge ? 0 : this.P.hingeFade, out = [], pa = [0, 0, 0], pb = [0, 0, 0], cnt = this.lc || (this.lc = new Uint16Array(MAX_SLOTS));
       cnt.fill(0);
       for (const l2 of this.links) {
         cnt[S2.isl[this.resolve(l2.a)]]++;
@@ -14423,7 +14426,7 @@
           continue;
         }
         if (d2 > l2.L) {
-          const n2 = [dx / d2, dy / d2, dz / d2], va = velAt(A2, pa), vb = velAt(B2, pb), vn = (vb[0] - va[0]) * n2[0] + (vb[1] - va[1]) * n2[1] + (vb[2] - va[2]) * n2[2], im = (sa ? 1 / A2.mass : 0) + (sb ? 1 / B2.mass : 0), want = (vn + Math.min(1.5, (d2 - l2.L) * 4)) * 0.5 / Math.max(1, sa ? cnt[sa] : 1, sb ? cnt[sb] : 1) / im, mx = l2.cap * DT3, J2 = Math.min(want, mx);
+          const n2 = [dx / d2, dy / d2, dz / d2], va = velAt(A2, pa), vb = velAt(B2, pb), vn = (vb[0] - va[0]) * n2[0] + (vb[1] - va[1]) * n2[1] + (vb[2] - va[2]) * n2[2], im = (sa ? 1 / A2.mass : 0) + (sb ? 1 / B2.mass : 0) + (this.P.oldHinge ? 0 : (sa ? lever(A2, pa, n2) : 0) + (sb ? lever(B2, pb, n2) : 0)), hold = l2.steel && l2.wear ? Math.max(0.04, 1 - l2.wear) : 1, want = (vn + Math.min(1.5, (d2 - l2.L) * 4)) * 0.5 / Math.max(1, sa ? cnt[sa] : 1, sb ? cnt[sb] : 1) / im, mx = l2.cap * hold * DT3, J2 = Math.min(want, mx);
           if (J2 > 0) {
             const j2 = { x: n2[0] * J2, y: n2[1] * J2, z: n2[2] * J2 };
             if (sa) {
@@ -14443,18 +14446,32 @@
               this.extHot = 1;
             }
           }
-          if (want > mx) l2.L = Math.min(d2, l2.L + Math.max(0, vn) * DT3);
+          if (want > mx) {
+            l2.L = Math.min(d2, l2.L + Math.max(0, vn) * DT3);
+            if (fade && l2.steel) l2.wear = (l2.wear || 0) + (DT3 * 0.5 + Math.max(0, vn) * DT3 / l2.max) * fade;
+          }
           A2.linked = B2.linked = this.n;
         }
         const wx = B2.w[0] - A2.w[0], wy = B2.w[1] - A2.w[1], wz = B2.w[2] - A2.w[2], wl = Math.hypot(wx, wy, wz);
         if (wl > 0.02) {
-          const iA2 = sa ? 1 / inertia(A2) : 0, iB = sb ? 1 / inertia(B2) : 0, c2 = Math.max(1, sa ? cnt[sa] : 1, sb ? cnt[sb] : 1), J2 = Math.min(wl * 0.5 / (iA2 + iB) / c2, l2.cap * l2.bk * DT3 * (l2.bend = Math.max(0.35, (l2.bend ?? 1) - wl * DT3 * 0.12))) / wl;
+          const iA2 = sa ? 1 / inertia(A2) : 0, iB = sb ? 1 / inertia(B2) : 0, c2 = Math.max(1, sa ? cnt[sa] : 1, sb ? cnt[sb] : 1), J2 = Math.min(wl * 0.5 / (iA2 + iB) / c2, l2.cap * (l2.steel && l2.wear ? Math.max(0.04, 1 - l2.wear) : 1) * l2.bk * DT3 * (l2.bend = Math.max(0.35, (l2.bend ?? 1) - wl * DT3 * 0.12))) / wl;
           if (sa) A2.rb.applyTorqueImpulse({ x: wx * J2, y: wy * J2, z: wz * J2 }, false);
           if (sb) B2.rb.applyTorqueImpulse({ x: -wx * J2, y: -wy * J2, z: -wz * J2 }, false);
+        }
+        if (fade && l2.steel && !(A2.touch > 50 && (!sb || B2.touch > 50) || B2.touch > 50 && !sa)) {
+          l2.wear = (l2.wear || 0) + wl * DT3 * 1.2 * fade;
+          if (l2.wear >= 1) {
+            this.snapped(l2, pa);
+            continue;
+          }
         }
         out.push(l2);
       }
       this.links = out;
+    }
+    /** has a large part arrived, or is it a tower that is only beginning to go? What still gains speed has not landed. */
+    landed(r2, e2) {
+      return this.calmT > 120 && r2.cw[1] < this.info.height * 0.24 || this.calmT > 240 && e2 < 0.5 && !r2.gain;
     }
     snapped(l2, p3) {
       if (!l2.steel) {
@@ -14521,13 +14538,17 @@
         if (sp > 3 && r2.nodes.length > 6) this.calmT = 0;
         if (r2.kind !== "ball") {
           if (e2 < 1.8 || r2.kind === "prop" || c2.y < 2.2) r2.touch = (r2.touch || 0) + 1;
-          const calm = r2.touch > 45;
-          if (calm && !r2.damped) {
+          const calm = r2.touch > 45, big = r2.nodes.length > 20;
+          if (big && this.n % 60 === 0) {
+            r2.gain = e2 > (r2.e0 || 0) * 1.02 + 0.01;
+            r2.e0 = e2;
+          }
+          if (calm && !r2.damped && (!big || this.P.oldBrake || this.landed(r2, e2))) {
             r2.damped = true;
             r2.rb.setLinearDamping(r2.nodes.length > 20 ? this.P.tipDrag : this.P.slide);
             r2.rb.setAngularDamping(r2.nodes.length > 20 ? this.P.tipSpin : 5);
           }
-          if (r2.damped && r2.nodes.length > 20 && !r2.laid && this.calmT > 120 && (c2.y < this.info.height * 0.24 || this.calmT > 700) && (this.P.tipDrag < 0.6 || this.P.tipSpin < 1)) {
+          if (this.P.oldBrake && r2.damped && r2.nodes.length > 20 && !r2.laid && this.calmT > 120 && (c2.y < this.info.height * 0.24 || this.calmT > 700) && (this.P.tipDrag < 0.6 || this.P.tipSpin < 1)) {
             r2.laid = true;
             r2.rb.setLinearDamping(Math.max(0.6, this.P.tipDrag));
             r2.rb.setAngularDamping(Math.max(1, this.P.tipSpin));
@@ -14833,6 +14854,11 @@
     }
   };
   var inertia = (r2) => r2.mass * Math.max(0.02, Math.pow(r2.V, 2 / 3) * 0.25 * (r2.nodes.length > 6 ? 2 : 1));
+  var lever = (r2, p3, n2) => {
+    if (!r2.cw) return 0;
+    const x2 = p3[0] - r2.cw[0], y2 = p3[1] - r2.cw[1], z2 = p3[2] - r2.cw[2], a2 = y2 * n2[2] - z2 * n2[1], b2 = z2 * n2[0] - x2 * n2[2], c2 = x2 * n2[1] - y2 * n2[0];
+    return (a2 * a2 + b2 * b2 + c2 * c2) / inertia(r2);
+  };
   var S0 = (m2, g2) => m2.S.isl[m2.resolve(g2.cid)];
   var acc = (m2, s2, F2, cap) => {
     if (!s2) return;
@@ -14862,7 +14888,7 @@
 
   // src/sim/tape.js
   var TAPE_VERSION = 1;
-  var SIM_BUILD = 10;
+  var SIM_BUILD = 11;
   var SKIP = /* @__PURE__ */ new Set(["c4preview", "pick", "tips", "time", "view", "note"]);
   var r4 = (v2) => typeof v2 === "number" ? Math.round(v2 * 1e4) / 1e4 : Array.isArray(v2) ? v2.map(r4) : v2 && typeof v2 === "object" ? Object.fromEntries(Object.entries(v2).map(([k2, x2]) => [k2, r4(x2)])) : v2;
   var Recorder = class {
@@ -14924,7 +14950,7 @@
       if (!Array.isArray(e2) || e2.length !== 2 || !(e2[0] >= last) || typeof e2[1]?.c !== "string" || !num(e2[1])) bad("This file is damaged.");
       last = e2[0];
     }
-    return { app: t2.app, v: t2.v, sim: t2.sim, building: t2.building, seed: +t2.seed || 1, quality: ["low", "med", "high"].includes(t2.quality) ? t2.quality : "med", hood: t2.sim >= 6 ? t2.hood !== false : false, mat: ["concrete", "steel"].includes(t2.mat) ? t2.mat : "default", phys: cleanPhysics(t2.phys), n: Math.floor(t2.n), log: t2.log, hash: Array.isArray(t2.hash) ? t2.hash.map((x2) => x2 | 0) : [] };
+    return { app: t2.app, v: t2.v, sim: t2.sim, building: t2.building, seed: +t2.seed || 1, quality: ["low", "med", "high"].includes(t2.quality) ? t2.quality : "med", hood: t2.sim >= 6 ? t2.hood !== false : false, mat: ["concrete", "steel"].includes(t2.mat) ? t2.mat : "default", phys: cleanPhysics(t2.sim < 11 ? { oldBrake: 1, oldHinge: 1, ...t2.phys } : t2.phys), n: Math.floor(t2.n), log: t2.log, hash: Array.isArray(t2.hash) ? t2.hash.map((x2) => x2 | 0) : [] };
   }
 
   // src/sim/loop.js

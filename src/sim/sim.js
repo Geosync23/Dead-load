@@ -255,7 +255,7 @@ export class Sim{
   settle(){const ct=++this.calmT;if(this.gear.shaking||this.lab.wild||!this.P.settle)return;const loose=(.05+Math.min(.32,Math.max(0,ct-60)*.0011)+Math.min(1,Math.max(0,ct-900)*.002))*this.P.settle;
     for(let s=1+(this.n%12);s<this.slotHi;s+=12){const r=this.slots[s];if(!r?.rb||r.asleep||r.kind==='ball'||!r.cw||!(r.touch>20)||r.kick>this.n-12)continue;if(this.gear.w&&this.S.isl[this.resolve(this.gear.w.cid)]===s)continue;
       const p=r.p0;if(p){const d=Math.hypot(p[0]-r.cw[0],p[1]-r.cw[1],p[2]-r.cw[2]),a=1-Math.abs(p[3]*r.q[0]+p[4]*r.q[1]+p[5]*r.q[2]+p[6]*r.q[3]);const big=r.nodes.length>8,lim=big?.03+Math.max(0,ct-600)*.0002:loose;r.quiet=d<lim&&a<(big?2e-5:lim*.06)?(r.quiet||0)+1:0;}
-      r.p0=[r.cw[0],r.cw[1],r.cw[2],r.q[0],r.q[1],r.q[2],r.q[3]];if(r.quiet>=2&&(r.nodes.length<=8||ct>120)&&this.tryFreeze(s,r))r.p0=null;}}
+      r.p0=[r.cw[0],r.cw[1],r.cw[2],r.q[0],r.q[1],r.q[2],r.q[3]];if(r.quiet>=2&&(r.nodes.length<=8||ct>120&&(!r.gain||this.P.oldBrake))&&this.tryFreeze(s,r))r.p0=null;}}
   evict(){let b=[],S=this.S;for(let s=1;s<this.slotHi;s++){const r=this.slots[s];if(r&&r.kind==='isl'&&r.nodes.length===1&&r.asleep)b.push([r.V,s]);}
     b.sort((x,y)=>x[0]-y[0]);for(const[,s]of b.slice(0,24)){const i=this.slots[s].nodes[0];this.release(i);S.alive[i]=0;this.byHandle.delete(this.col[i].handle);this.col[i]=null;this.flag[i]=0;this.dropSlot(s);}return b.length>0;}
 
@@ -535,22 +535,25 @@ export class Sim{
       if(this.links.length>(this.coarse?950:520)){const k=this.links.findIndex(q=>!q.steel);this.snapped(k>=0?this.links.splice(k,1)[0]:this.links.shift());}
       const id=this.linkId++,P=this.P;if(l.steel){this.links.push({id,a,b,p:l.p,L:.03,max:this.rand(.7,1.5)*P.steelTough,cap:l.cap*P.steelYield,bk:.3*P.steelBend,age:0,steel:l.steel});continue;}if(!P.rebar)continue;const foot=!S.isl[a]||!S.isl[b];this.links.push({id,a,b,p:l.p,L:.03,max:this.rand(.55,1.5)*P.rebarLen,cap:l.cap*P.rebar*(foot?P.hinge:1),bk:.09*P.rebarBend,age:0});this.emit({e:'rebar',id,ca:a,pa:l.p,da:l.n,cb:b,pb:l.p,db:l.n.map(x=>-x),r:l.r});}
     this.latent=keep;}
-  stepLinks(){const S=this.S,out=[],pa=[0,0,0],pb=[0,0,0],cnt=this.lc||(this.lc=new Uint16Array(MAX_SLOTS));cnt.fill(0);
+  stepLinks(){const S=this.S,fade=this.P.oldHinge?0:this.P.hingeFade,out=[],pa=[0,0,0],pb=[0,0,0],cnt=this.lc||(this.lc=new Uint16Array(MAX_SLOTS));cnt.fill(0);
     for(const l of this.links){cnt[S.isl[this.resolve(l.a)]]++;cnt[S.isl[this.resolve(l.b)]]++;}
     for(const l of this.links){const a=l.a=this.resolve(l.a),b=l.b=this.resolve(l.b);if(!S.alive[a]||!S.alive[b]){this.snapped(l);continue;}const sa=S.isl[a],sb=S.isl[b];if(sa===sb){out.push(l);continue;}
       const A=this.slots[sa],B=this.slots[sb];if((A.asleep||!sa)&&(B.asleep||!sb)){out.push(l);continue;}
       {const v=this.vis,i=a*3,j=b*3;this.toWorld(sa,l.p[0]+v[i],l.p[1]+v[i+1],l.p[2]+v[i+2],pa);this.toWorld(sb,l.p[0]+v[j],l.p[1]+v[j+1],l.p[2]+v[j+2],pb);}const dx=pb[0]-pa[0],dy=pb[1]-pa[1],dz=pb[2]-pa[2],d=Math.hypot(dx,dy,dz);l.age++;if(A.touch>50&&(!sb||B.touch>50)||B.touch>50&&!sa)l.L=Math.max(l.L,d); // settled steel keeps the shape it was bent into
       if(d>l.max){this.snapped(l,pa);continue;}
-      if(d>l.L){const n=[dx/d,dy/d,dz/d],va=velAt(A,pa),vb=velAt(B,pb),vn=(vb[0]-va[0])*n[0]+(vb[1]-va[1])*n[1]+(vb[2]-va[2])*n[2],im=(sa?1/A.mass:0)+(sb?1/B.mass:0),want=(vn+Math.min(1.5,(d-l.L)*4))*.5/Math.max(1,sa?cnt[sa]:1,sb?cnt[sb]:1)/im,mx=l.cap*DT,J=Math.min(want,mx);
+      if(d>l.L){const n=[dx/d,dy/d,dz/d],va=velAt(A,pa),vb=velAt(B,pb),vn=(vb[0]-va[0])*n[0]+(vb[1]-va[1])*n[1]+(vb[2]-va[2])*n[2],im=(sa?1/A.mass:0)+(sb?1/B.mass:0)+(this.P.oldHinge?0:(sa?lever(A,pa,n):0)+(sb?lever(B,pb,n):0)),hold=l.steel&&l.wear?Math.max(.04,1-l.wear):1,want=(vn+Math.min(1.5,(d-l.L)*4))*.5/Math.max(1,sa?cnt[sa]:1,sb?cnt[sb]:1)/im,mx=l.cap*hold*DT,J=Math.min(want,mx);
         if(J>0){const j={x:n[0]*J,y:n[1]*J,z:n[2]*J};if(sa){A.rb.applyImpulseAtPoint(j,{x:pa[0],y:pa[1],z:pa[2]},true);}if(sb)B.rb.applyImpulseAtPoint({x:-j.x,y:-j.y,z:-j.z},{x:pb[0],y:pb[1],z:pb[2]},true);
           if(!sa){this.ext[a*3]+=j.x/.14;this.ext[a*3+1]+=j.y/.14;this.ext[a*3+2]+=j.z/.14;this.extHot=1;}if(!sb){this.ext[b*3]-=j.x/.14;this.ext[b*3+1]-=j.y/.14;this.ext[b*3+2]-=j.z/.14;this.extHot=1;}}
-        if(want>mx)l.L=Math.min(d,l.L+Math.max(0,vn)*DT);A.linked=B.linked=this.n;}
+        if(want>mx){l.L=Math.min(d,l.L+Math.max(0,vn)*DT);if(fade&&l.steel)l.wear=(l.wear||0)+(DT*.5+Math.max(0,vn)*DT/l.max)*fade;}A.linked=B.linked=this.n;}
       // plastic hinge: bars resist rotation with a constant yield moment, so slabs fold down slowly and stay bent
       const wx=B.w[0]-A.w[0],wy=B.w[1]-A.w[1],wz=B.w[2]-A.w[2],wl=Math.hypot(wx,wy,wz);
-      if(wl>.02){const iA=sa?1/inertia(A):0,iB=sb?1/inertia(B):0,c=Math.max(1,sa?cnt[sa]:1,sb?cnt[sb]:1),J=Math.min(wl*.5/(iA+iB)/c,l.cap*l.bk*DT*(l.bend=Math.max(.35,(l.bend??1)-wl*DT*.12)))/wl;
+      if(wl>.02){const iA=sa?1/inertia(A):0,iB=sb?1/inertia(B):0,c=Math.max(1,sa?cnt[sa]:1,sb?cnt[sb]:1),J=Math.min(wl*.5/(iA+iB)/c,l.cap*(l.steel&&l.wear?Math.max(.04,1-l.wear):1)*l.bk*DT*(l.bend=Math.max(.35,(l.bend??1)-wl*DT*.12)))/wl;
         if(sa)A.rb.applyTorqueImpulse({x:wx*J,y:wy*J,z:wz*J},false);if(sb)B.rb.applyTorqueImpulse({x:-wx*J,y:-wy*J,z:-wz*J},false);}
+      if(fade&&l.steel&&!(A.touch>50&&(!sb||B.touch>50)||B.touch>50&&!sa)){l.wear=(l.wear||0)+wl*DT*1.2*fade;if(l.wear>=1){this.snapped(l,pa);continue;}} // steel tires as it folds, until it lets go
       out.push(l);}
     this.links=out;}
+  /** has a large part arrived, or is it a tower that is only beginning to go? What still gains speed has not landed. */
+  landed(r,e){return this.calmT>120&&r.cw[1]<this.info.height*.24||this.calmT>240&&e<.5&&!r.gain;}
   snapped(l,p){if(!l.steel){this.emit({e:'rebarSnap',id:l.id});return;}const k=l.steel[0]+':'+l.steel[1];if(l.steel[0]>=0&&!this.torn.has(k)){this.torn.add(k);this.emit({e:'steelTear',id:l.steel[0],i:l.steel[1],p:p?p.slice():null});}}
   sync(){
     let aw=0,nb=0,mv=0;const S=this.S;
@@ -566,8 +569,8 @@ export class Sim{
       if(e>.6)mv++;if(sp>3&&r.nodes.length>6)this.calmT=0;
       if(r.kind!=='ball'){
         if(e<1.8||r.kind==='prop'||c.y<2.2)r.touch=(r.touch||0)+1; // been in contact for a while: rubble grinds to a halt
-        const calm=r.touch>45;if(calm&&!r.damped){r.damped=true;r.rb.setLinearDamping(r.nodes.length>20?this.P.tipDrag:this.P.slide);r.rb.setAngularDamping(r.nodes.length>20?this.P.tipSpin:5);}
-        if(r.damped&&r.nodes.length>20&&!r.laid&&this.calmT>120&&(c.y<this.info.height*.24||this.calmT>700)&&(this.P.tipDrag<.6||this.P.tipSpin<1)){r.laid=true;r.rb.setLinearDamping(Math.max(.6,this.P.tipDrag));r.rb.setAngularDamping(Math.max(1,this.P.tipSpin));} // it has landed: now it may come to rest
+        const calm=r.touch>45,big=r.nodes.length>20;if(big&&this.n%60===0){r.gain=e>(r.e0||0)*1.02+.01;r.e0=e;}if(calm&&!r.damped&&(!big||this.P.oldBrake||this.landed(r,e))){r.damped=true;r.rb.setLinearDamping(r.nodes.length>20?this.P.tipDrag:this.P.slide);r.rb.setAngularDamping(r.nodes.length>20?this.P.tipSpin:5);}
+        if(this.P.oldBrake&&r.damped&&r.nodes.length>20&&!r.laid&&this.calmT>120&&(c.y<this.info.height*.24||this.calmT>700)&&(this.P.tipDrag<.6||this.P.tipSpin<1)){r.laid=true;r.rb.setLinearDamping(Math.max(.6,this.P.tipDrag));r.rb.setAngularDamping(Math.max(1,this.P.tipSpin));} // it has landed: now it may come to rest
       if(e>4.5&&r.damped&&c.y>2.5){r.damped=false;r.laid=false;r.touch=0;r.rb.setLinearDamping(this.P.air);r.rb.setAngularDamping(.3);}
         if(e<(calm?.45:.25)&&r.linked!==this.n){if(++r.slow>22/Math.max(.05,this.P.settle)){r.rb.sleep();r.slow=0;}}else r.slow=0;}
       if(c.y<-6||Math.abs(c.x)>140||Math.abs(c.z)>140){if(r.kind==='ball'){if(!r.ball.wreck)this.dropBall(r.ball);}else if(r.kind==='prop')this.breakProp(s);else{for(const i of r.nodes.slice()){this.flag[i]=0;S.alive[i]=0;for(const x of S.adj[i].slice())S.cut(x);this.byHandle.delete(this.col[i].handle);this.col[i]=null;}this.dropSlot(s);this.chunkDirty=true;}}
@@ -626,6 +629,8 @@ export class Sim{
   }
 }
 const inertia=r=>r.mass*Math.max(.02,Math.pow(r.V,2/3)*.25*(r.nodes.length>6?2:1));
+/** how much easier a pull along n at p turns the body than it moves it: a tug at the rim of a tower must not spin it up */
+const lever=(r,p,n)=>{if(!r.cw)return 0;const x=p[0]-r.cw[0],y=p[1]-r.cw[1],z=p[2]-r.cw[2],a=y*n[2]-z*n[1],b=z*n[0]-x*n[2],c=x*n[1]-y*n[0];return(a*a+b*b+c*c)/inertia(r);};
 const S0=(m,g)=>m.S.isl[m.resolve(g.cid)];
 const acc=(m,s,F,cap)=>{if(!s)return;const a=m.get(s)||[0,0];a[0]+=F;a[1]+=cap;m.set(s,a);};
 const velAt=(r,p)=>{if(!r.cw)return r.v;const x=p[0]-r.cw[0],y=p[1]-r.cw[1],z=p[2]-r.cw[2],w=r.w;return[r.v[0]+w[1]*z-w[2]*y,r.v[1]+w[2]*x-w[0]*z,r.v[2]+w[0]*y-w[1]*x];};

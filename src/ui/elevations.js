@@ -53,8 +53,8 @@ export function elevation(b, W, H, k) {
   } else if (b.id === 'scales') { // floors hung from a truss on four legs
     const lw = w * .07, th = h * .11, bh = h * .76, y = top + th; s += r(x0 + w * .13, y + 2, w * .74, bh, wall) + grid(x0 + w * .13, y + 3, w * .74, bh - 2, 7, n, .66, .56) + shade(x0 + w * .13, y + 2, w * .74, bh); for (const q of [.13, .5, .87]) s += r(x0 + w * q - .8, y, 1.6, bh, acc);
     s += r(x0, top, lw, h, acc) + r(x0 + w - lw, top, lw, h, acc) + truss(x0, top, w, th, 7, acc);
-  } else if (b.id === 'xtower') { // glass tube, crosses all the way up
-    s += r(x0, top, w, h, wall) + grid(x0, top + 1, w, h - 1, 6, n, .8, .5) + shade(x0, top, w, h); const m = 5; for (let j = 0; j < m; j++) { const y = top + h * j / m, e = h / m; s += `<path d="M${x0} ${y}l${w} ${e}M${x0 + w} ${y}l${-w} ${e}M${x0} ${y}h${w}" stroke="${acc}" stroke-width="2" fill="none"/>`; } s += r(x0 - 1, top, 2.4, h, acc) + r(x0 + w - 1.4, top, 2.4, h, acc);
+  } else if (b.id === 'xtower') { // steel frame and glass, tied together by two dark belts
+    s += r(x0, top, w, h, wall) + grid(x0, top + 1, w, h - 1, 6, n, .8, .5) + shade(x0, top, w, h); for (const q of [0, .5, 1]) s += r(x0 + (w - 2.2) * q, top, 2.2, h, acc); for (const q of [.3, .64]) s += r(x0 - 1, top + h * q, w + 2, h * .045, '#2b3a44');
   } else if (b.id === 'longarm') { // offices over nothing, held back by stays
     const bw = w * .3, bx = x0 + w - bw, ay = top + h * .44, ah = h * .3; s += r(bx, top, bw, h, wall) + grid(bx, top + h * .1, bw, h * .84, 2, 9, .34, .45) + shade(bx, top, bw, h) + r(x0, ay, w - bw, ah, wall) + grid(x0, ay, w - bw, ah, 8, n, .78, .56) + r(x0, ay + ah - 1, w - bw, 2, acc); for (const q of [0, .22, .44]) s += `<path d="M${bx + 2} ${top + 2}L${x0 + w * q + 2} ${ay}" stroke="${acc}" stroke-width="1.8"/>`;
   } else if (b.id === 'fourlegs') { // a tower on a table whose legs are not at the corners

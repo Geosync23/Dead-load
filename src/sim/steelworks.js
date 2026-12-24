@@ -1,4 +1,4 @@
-// Buildings that live from steel: a hung tower, a braced tube, a stayed cantilever, a table of four legs and a truss hall.
+// Buildings that live from steel: a hung tower, a belted frame, a stayed cantilever, a table of four legs and a truss hall.
 // Appended to BUILDINGS / PAL / MAKE by buildings.js. Kit methods used: scol, beam, brace, member plus the usual slab, wall, window, storey.
 // Ground rule of the frames here: columns and hangers run through, floors sit between them. A slab rests on cross beams and touches the edge beams
 // and the inner faces of the columns with its sides, so every load has a face to travel through.
@@ -10,7 +10,7 @@ const light={stiff:.12,rho:1500,rebar:false,infill:true};
 
 export const STEEL_BUILDINGS=[
  {id:'scales',name:'The Scales',floors:12,height:55,tag:'Hanging',mats:['steel'],blurb:'Twelve floors and not one of them touches the ground. They hang from the roof, and the roof stands on four legs.'},
- {id:'xtower',name:'Double Cross',floors:24,height:88,tag:'Braced tube',mats:['steel'],blurb:'Every floor passes its trouble on to the next cross. Follow the crosses down and you find four corners doing all the work.'},
+ {id:'xtower',name:'Two Belts',floors:24,height:88,tag:'Steel frame',mats:['steel'],blurb:'Steel from the pavement to the mast, with two dark belts that tie every column together. Break something below a belt and the belt carries it.'},
  {id:'longarm',name:'The Long Arm',floors:4,height:41,tag:'Cantilever',mats:['steel'],blurb:'Thirteen metres of office over nothing at all, held back by steel stays and one block of concrete. It really trusts that block.'},
  {id:'fourlegs',name:'Four on the Floor',floors:14,height:69,tag:'On legs',mats:['steel'],blurb:'A concrete tower on a steel table. The legs are in the middle of each side, because the corners were too easy.'},
  {id:'clearspan',name:'The Clear Span',floors:1,height:15,tag:'Truss hall',mats:['steel'],blurb:'Twenty-five metres without a column, and a restaurant hanging from the middle. The trusses are on the roof where you can reach them.'},
@@ -27,9 +27,6 @@ function tray(k,V,D,top,f,o={}){
   for(const s of[-1,1])for(let i=0;i+1<n;i++)k.beam([V[i][0]+V[i][1]/2,top,s*e],[V[i+1][0]-V[i+1][1]/2,top,s*e],{w,h,floor:f});
   for(const[x,v]of V)k.beam([x,top-t,-D],[x,top-t,D],{w:Math.min(v,w),h:ch,floor:f,piece:1.5});
   k.slab(x0,-D,x1,D,top,t,{floor:f,cell:o.cell||2,t:o.roof?ROOF:FLOOR});}
-/** a cross of two bars in one vertical panel; ax 0 = along x, 1 = along z */
-function cross(k,ax,at,a,b,y0,y1,w,f){const P=(u,y)=>ax?[at,y,u]:[u,y,at];k.brace(P(a,y0),P(b,y1),{w,floor:f});k.brace(P(a,y1),P(b,y0),{w,floor:f});}
-
 export const STEEL_MAKE={
 /** Everything hangs: four mast legs, a truss across the top, two stacks of floors on hangers. A gap with small links keeps the stacks from leaning on the mast. */
 scales(k){
@@ -53,36 +50,33 @@ scales(k){
     const K=['office','living','office','bed'];k.room(K[f%4],4,-D+.3,10.2,D-.3,y);k.room(K[(f+1)%4],-10.2,-D+.3,-4,D-.3,y);}
   // the truss on the roof: top chords over the hangers, ties, diagonals, and stays from the mast heads
   for(const s of[-1,1]){k.beam([-mx+mw/2,T,s*cz],[mx-mw/2,T,s*cz],{w:.6,h:.7,floor:99});for(const q of[-1,1]){k.beam([q*(mx+mw/2),T,s*cz],[q*10.75,T,s*cz],{w:.6,h:.7,floor:99});
-      k.brace([q*mx,T-.35,s*hz],[q*7.1,R-.3,s*hz],{w:.3});k.brace([q*mx,R-.3,s*hz],[q*7.1,T-.8,s*hz],{w:.24});k.brace([q*7.1,T-.8,s*hz],[q*10.6,R-.3,s*hz],{w:.26});
+      k.brace([q*mx,T-.35,s*hz],[q*7.1,R-.3,s*hz],{w:.3});k.brace([q*7.1,T-.8,s*hz],[q*10.6,R-.3,s*hz],{w:.26});
       k.brace([q*mx,M-.5,s*(mz-.1)],[q*10.5,T-.2,s*cz],{w:.3});k.brace([q*mx,M-1.2,s*(mz-.1)],[q*7.1,T-.2,s*cz],{w:.24});}
     k.beam([-mx+mw/2,M,s*mz],[mx-mw/2,M,s*mz],{w:.5,h:.5,floor:99});k.beam([s*mx,M,-D],[s*mx,M,D],{w:.5,h:.5,floor:99});}
   for(const x of[-10.6,-7.1,-3.6,-mx,mx,3.6,7.1,10.6])k.beam([x,T,-D],[x,T,D],{w:.28,h:.4,floor:99,piece:1.6});
-  // mast bracing, a cross every two floors; the lobby storey stays open, there the four legs are on their own
-  const Y=[BASE+3.5,F0-.2];for(let f=2;f<=N;f+=2)Y.push(F0+f*H-.2);Y.push(M-.4);
-  for(let i=0;i+1<Y.length;i++){for(const s of[-1,1])cross(k,0,s*mz,-mx,mx,Y[i],Y[i+1],.22,i*2);for(const x of[-mx,mx])if(i&&i<Y.length-2)k.brace([x,Y[i],i%2?mz:-mz],[x,Y[i+1],i%2?-mz:mz],{w:.22});else cross(k,1,x,-mz,mz,Y[i],Y[i+1],.24,i*2);}
+  // no bracing in the mast: the floors between its legs tie it together at every storey, and stiff joints do the rest
   for(const[a,b]of[[-10.7,-3.5],[3.5,10.7]])for(const s of[-1,1])k.rail(0,s*(D-.1),a,b,R,1);for(const s of[-1,1]){k.rail(1,s*10.7,-D,D,R,1);k.rail(1,s*3.5,-D,D,R,1);}
   k.prop('ac',-8.8,R,0);k.prop('ac',8.8,R,-1);k.prop('vent',5.2,R,1.4);k.prop('tank',0,R,0);k.prop('dish',-5.2,R,1.2);
   k.prop('desk',0,BASE,-1.6,0);k.prop('sofa',0,BASE,1.6,Math.PI);for(const x of[-8,-5,5,8])k.prop('planter',x,BASE,0,0);
   k.decor.push({m:SIGN,b:[-1.9,BASE+3.75,mz+.1,1.9,BASE+3.9,mz+1.3]});
 },
-/** Tapering tube, big crosses on all four faces that only land on the corner columns. */
+/** Tapering steel frame: nine columns, trusses under every floor, and two storey-high belt trusses hidden behind dark bands. */
 xtower(k){
-  const N=24,t=.2,bh=.32,P=f=>6.1-f*.1,CW=f=>.72-.012*f,MW=f=>.4-.004*f,Wd=f=>P(f)+CW(f)/2,Y=[BASE];for(let f=0;f<N;f++)Y.push(Y[f]+(f?3.2:4.9));
+  const N=24,t=.2,bh=.32,P=f=>6.1-f*.1,CW=f=>.72-.012*f,MW=f=>.56-.009*f,belt=f=>f===8||f===16,Wd=f=>P(f)+CW(f)/2,Y=[BASE];for(let f=0;f<N;f++)Y.push(Y[f]+(f?3.2:4.9));
   for(let f=0;f<N;f++){const y=Y[f],y1=Y[f+1]-t,p=P(f),c=CW(f),m=MW(f),W=Wd(f),q=W-m/2,e=W-.16,g=m+.06;k.floorsY.push(y);
     for(const x of[-p,p])for(const z of[-p,p])k.scol(x,z,y,y1,c,{floor:f});
     for(const s of[-1,1]){k.scol(0,s*q,y,y1,m,{floor:f});k.scol(s*q,0,y,y1,m,{floor:f});}k.scol(0,0,y,y1,g,{floor:f});
-    const B={w:.24,h:bh,floor:f,piece:1.7};
+    const B={w:.24,h:belt(f)?1.5:bh,floor:f,piece:1.7,...(belt(f)?{profile:'truss',w:.34,rho:1100}:{})};
     for(const s of[-1,1])for(const r of[-1,1]){const a=r*m/2,b=r*(p-c/2);k.beam([a,y1,s*e],[b,y1,s*e],B);k.beam([s*e,y1,a],[s*e,y1,b],B);}
     for(const s of[-1,1]){k.beam([0,y1,s*g/2],[0,y1,s*(W-m)],B);k.beam([s*g/2,y1,0],[s*(W-m),y1,0],B);}
     // skin: glass between the columns, dark spandrel band at every floor
-    const top=y1-bh;for(const s of[-1,1])for(const r of[-1,1]){const a=Math.min(r*m/2,r*(p-c/2)),b=Math.max(r*m/2,r*(p-c/2)),o={div:1.6,rows:f?1:2,split:.7};k.window(0,s*(W-.14),a,b,y+.02,top,[0,0,s],o);k.window(1,s*(W-.14),a,b,y+.02,top,[s,0,0],o);}
+    const top=y1-(belt(f)?1.5:bh);if(belt(f))for(const s of[-1,1]){k.boxDecor(ACC,0,s*(W+.05),-W,W,top-.1,y1,.05);k.boxDecor(ACC,1,s*(W+.05),-W,W,top-.1,y1,.05);}
+    for(const s of[-1,1])for(const r of[-1,1]){const a=Math.min(r*m/2,r*(p-c/2)),b=Math.max(r*m/2,r*(p-c/2)),o={div:1.6,rows:f?1:2,split:.7};k.window(0,s*(W-.14),a,b,y+.02,top,[0,0,s],o);k.window(1,s*(W-.14),a,b,y+.02,top,[s,0,0],o);}
     for(const s of[-1,1]){k.boxDecor(ACC,0,s*(W+.03),-W,W,y1-bh,y1+t,.05);k.boxDecor(ACC,1,s*(W+.03),-W,W,y1-bh,y1+t,.05);}
-    if(f%2===0){k.wall(0,1.5,.35,W-1.6,y,y1,.13,{floor:f,e:light,cell:2.4});}else k.wall(1,-1.5,-W+1.6,-.35,y,y1,.13,{floor:f,e:light,cell:2.4});
+    for(const s of[-1,1])for(const r of[-1,1])for(const u of f%2?[.33,.67]:[.5]){const a=.12,b=W-.28,x=r*(g/2+(p-g/2)*u);if(!belt(f))k.beam([x,y1,s*a],[x,y1,s*b],{w:.16,h:bh,floor:f,piece:2.2,rho:700,profile:'truss'});}
+    if(f%2===0&&0){k.wall(0,1.5,.35,W-1.6,y,y1,.13,{floor:f,e:light,cell:2.4});}else if(0)k.wall(1,-1.5,-W+1.6,-.35,y,y1,.13,{floor:f,e:light,cell:2.4});
     const K=['office','office','living','bed'];k.room(K[f%4],.5,-W+.9,W-.9,-.5,y);if(k.q>.7||f%2)k.room(K[(f+1)%4],-W+.9,.5,-.5,W-.9,y);
     k.slab(-W,-W,W,W,Y[f+1],t,{floor:f+1,cell:2.35,t:f===N-1?ROOF:FLOOR,caps:[[-p,-p],[p,-p],[-p,p],[p,p]],side:ACC});}
-  // crosses over six floors, in front of the glass: corner - middle column - corner. The lowest ones stop above head height, below that the corners are bare
-  for(let i=0;i<4;i++){const f=i*6,d=.13,w=.4-.03*i,A=[P(f),Y[f]+(i?.5:2.9),Wd(f)+d],B=[0,Y[f+3]+.25,Wd(f+3)+d],C=[P(f+5),Y[f+6]-t-.5,Wd(f+5)+d];
-    for(const s of[-1,1])for(const r of[-1,1]){const X=q=>[r*q[0],q[1],s*q[2]],Z=q=>[s*q[2],q[1],r*q[0]];for(const G of[X,Z]){k.brace(G(A),G(B),{w,floor:f});k.brace(G(B),G(C),{w,floor:f+3});}}}
   const y=Y[N],W=Wd(N-1);k.floorsY.push(y);k.parapet(-W,-W,W,W,y,1,.18,ACC);
   // plant room frame and the two masts
   for(const x of[-1.9,1.9]){for(const z of[-1.6,1.6])post(k,x,z,y,y+2.6,.34);post(k,x,0,y,Math.min(y+9.2,89.6),.42);for(const s of[-1,1]){k.beam([x,y+2.6,s*.21],[x,y+2.6,s*1.43],{w:.26,h:.3,floor:99});k.brace([x,y+7.4,0],[0,y+2.45,s*1.6],{w:.1});}}
@@ -102,11 +96,8 @@ longarm(k){
     k.window(1,X[4]+.05,-D,D,y+.02,y+H-.6,[1,0,0],{div:1.3});k.wall(1,X[0],-D,D,y,y+H-.6,.18,{floor:f+1,out:-1,m:ACC,e:light,cell:1.8,open:[{a:-2.9,b:-1.1,y0:.85,y1:2.3},{a:1.1,b:2.9,y0:.85,y1:2.3}]});
     k.wall(1,X[2],-D,D,y,y+H-.6,.14,{floor:f+1,e:light,cell:2,open:[{a:-.6,b:.6,y0:0,y1:2.15,void:true}]});
     k.room('office',X[2]+.3,.3,X[4]-.4,D-.3,y);k.room(f%2?'office':'living',X[2]+.3,-D+.3,X[4]-.4,-.3,y);k.room(f%2?'living':'kitchen',X[0]+.4,-D+.4,X[1]-.3,D-.4,y);}
-  // side trusses: every diagonal falls away from the pylon and pulls
-  for(const s of[-1,1])for(let f=0;f<N;f+=2)for(let i=0;i<4;i++){const a=i?X[i]:X[1],b=i?X[i+1]:X[0];k.brace([a,F0+(f+2)*H-.25,s*(D+.3)],[b,F0+f*H-.2,s*(D+.3)],{w:.26,floor:f+1});}
   // pylon portal
   for(const y of[BASE+6.2,R+5.6,M]){k.beam([px,y,-D],[px,y,D],{w:.8,h:.8,floor:y>R?99:0});}
-  cross(k,1,px,-pz,pz,BASE+6,F0-.4,.26,0);cross(k,1,px,-pz,pz,R+.2,R+5.2,.24,99);
   // the block and the stays
   const ax0=o-14.2,ax1=o-10.7,ah=3.6;k.add('core',box(ax0,BASE,-5.2,ax1,BASE+ah,5.2,{all:CORE,t:CORE}),k.grid(ax0,BASE,-5.2,ax1,BASE+ah,5.2,1.75),{floor:0});
   for(const s of[-1,1]){k.brace([px,M-.5,s*pz],[X[4],R-.2,s*(D+.2)],{w:.3});k.brace([px,M-1.8,s*pz],[X[3],R-.2,s*(D+.2)],{w:.26});
@@ -127,8 +118,8 @@ fourlegs(k){
   // girders from leg to leg, crossing under the middle column
   for(const y of[L1-u,L2]){k.beam([0,y,-I],[0,y,I],{w:.9,h:rh-.1,floor:1,rho:1300});for(const s of[-1,1])k.beam([s*.45,y,0],[s*I,y,0],{w:.9,h:rh-.1,floor:1,rho:1300});}
   post(k,0,0,L1,L2-rh+.1,.9,{floor:1});k.slab(-I,-I,I,I,L1,u,{floor:1,cell:2});
-  const lo=L1-.6,hi=L2-.6;for(const s of[-1,1]){for(const r of[-1,1]){cross(k,0,s*rc,r*.7,r*rc,lo,hi,.42,1);cross(k,1,s*rc,r*.7,r*rc,lo,hi,.42,1);}
-    k.brace([0,hi,s*(I+.1)],[0,L1-u-.6,0],{w:.4});k.brace([s*(I+.1),hi,0],[0,L1-u-.6,0],{w:.4});k.brace([0,lo,s*(I+.1)],[0,L2-.6,0],{w:.36});k.brace([s*(I+.1),lo,0],[0,L2-.6,0],{w:.36});
+  const lo=L1-.6,hi=L2-.6;for(const s of[-1,1]){for(const r of[-1,1]){k.brace([r*.7,lo,s*rc],[r*rc,hi,s*rc],{w:.5,floor:1});k.brace([s*rc,lo,r*.7],[s*rc,hi,r*rc],{w:.5,floor:1});}
+    k.brace([0,lo,s*(I+.1)],[0,L2-.6,0],{w:.36});k.brace([s*(I+.1),lo,0],[0,L2-.6,0],{w:.36});
     k.rail(0,s*(W-.05),lw/2,W,L1,1);k.rail(0,s*(W-.05),-W,-lw/2,L1,1);k.rail(1,s*(W-.05),lw/2,W,L1,1);k.rail(1,s*(W-.05),-W,-lw/2,L1,1);}
   for(const x of[-3,3])for(const z of[-3,3]){k.prop('planter',x,L1,z);k.prop('plant',x+1.5,L1,z);}
   // the tower: ordinary concrete, floor by floor
@@ -162,9 +153,6 @@ clearspan(k){
     for(const s of[-1,1]){k.beam([s*(E+.15),B,Z[r]+cw/2],[s*(E+.15),B,Z[r+1]-cw/2],{w:.3,h:cb,floor:1});}
     for(const i of[2,4,6])k.beam([X(i),T,Z[r]+.16],[X(i),T,Z[r+1]-.16],{w:.22,h:.3,floor:1,piece:1.6});
     k.slab(-E,a,E,b,B,dk,{floor:1,cell:2.1,t:ROOF,e:{rho:3000}});} // the roof is planted, soil and all
-  // wind bracing: roof plane at both ends, side walls in the end bays
-  for(const r of[0,3])for(const i of[2,4]){const y=T-.18,a=Z[r],b=Z[r+1];k.brace([X(i),y,a],[X(i+2),y,b],{w:.12});k.brace([X(i),y,b],[X(i+2),y,a],{w:.12});}
-  for(const s of[-1,1])for(const r of[0,3])cross(k,1,s*(cx+.2),Z[r],Z[r+1],BASE+3.4,B-.3,.2,0);
   // gables: posts, brick below, glass above
   const G=[-E,-7.5,-2.5,2.5,7.5,E],gw=.36,gt=BASE+3.2;
   for(const s of[-1,1]){for(const x of G.slice(1,-1))k.scol(x,s*10,BASE,B-cb,gw);

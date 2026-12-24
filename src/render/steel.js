@@ -37,7 +37,7 @@ export function createSteel(scene) {
     let big = 0; for (const m of M) if (m.kind === 'col') big = Math.max(big, m.w);
     for (const m of M) {
       const d = unit(add(m.b, m.a, -1)), L = Math.hypot(...add(m.b, m.a, -1)), up0 = m.up || [0, 1, 0]; let up = add(up0, d, -dot(up0, d)); up = Math.hypot(...up) < 0.05 ? (Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [0, 0, 1]) : unit(up); up = unit(add(up, d, -dot(up, d))); const lat = unit(cross(up, d));
-      const brace = m.kind === 'brace', type = m.profile || (brace ? (m.w <= 0.22 ? 'angle' : 'box') : m.kind === 'col' && big > 0.64 ? 'box' : 'H'), prof = outline(type, m.w, m.h), rings = [];
+      const brace = m.kind === 'brace', type = m.profile || (brace ? (m.w <= 0.22 ? 'angle' : 'box') : m.kind === 'col' && big > 0.64 ? 'box' : 'H'), truss = type === 'truss', prof = truss ? [] : outline(type, m.w, m.h), rings = [], webs = [];
       if (brace) {
         const [p, q] = m.cids, j = nj++; joints.set(m.id, [j]); for (const f of [0, 0.17, 0.34, 0.5]) rings.push({ s: f * L, id: [p, q, j, 1], t: [f, L, 0], d }); rings.push(null); for (const f of [0.5, 0.66, 0.83, 1]) rings.push({ s: f * L, id: [p, q, j, 1], t: [f, L, 1], d });
         for (const [s, c] of [[0, p], [L, q]]) { const e = add(m.a, d, s), k = s ? -1 : 1; plate(add(add(e, d, 0.17 * k), lat, m.w * 0.5 + 0.012), d, unit(cross(lat, d)), lat, 0.24, 0.17, 0.011, c); }   // gussets lie against the bar, in its plane
@@ -49,12 +49,21 @@ export function createSteel(scene) {
           const end = s => Math.min(s, L - s);
           if (h0) for (const f of [0, 0.5, 1]) rings.push({ s: s0 + h0 * f, id: [c[i], c[i - 1], js[i - 1], 0], t: [h0 * f, h0, end(s0 + h0 * f)], d }); else rings.push({ s: s0, id: [c[i], c[i], 0, 0], t: [0, 0, 0], d });
           if (h1) for (const f of [1, 0.5, 0]) rings.push({ s: s1 - h1 * f, id: [c[i], c[i + 1], js[i], 0], t: [h1 * f, h1, end(s1 - h1 * f)], d: neg }); else rings.push({ s: s1, id: [c[i], c[i], 0, 0], t: [0, 0, 0], d });
+          if (truss) { // open web: bars go up and down inside each piece, never across a joint
+            const bind = s => h0 && s < s0 + h0 ? { s, id: [c[i], c[i - 1], js[i - 1], 0], t: [s - s0, h0, end(s)], d } : h1 && s > s1 - h1 ? { s, id: [c[i], c[i + 1], js[i], 0], t: [s1 - s, h1, end(s)], d: neg } : { s, id: [c[i], c[i], 0, 0], t: [0, 0, end(s)], d };
+            const n = Math.max(2, 2 * Math.round((s1 - s0) / 0.8)); for (let q = 0; q < n; q++) webs.push([bind(s0 + (s1 - s0) * q / n), bind(s0 + (s1 - s0) * (q + 1) / n), q % 2 ? 1 : -1]);
+          }
           if (!h0 && !h1) { /* single piece: the shader only needs the distance to the end along the bar */ const a = rings.pop(), b = rings.pop(), mid = { ...a, s: L / 2, t: [0, 0, L / 2] }; rings.push(b, mid, a); }
         }
         const x = m.w / 2 + (type === 'H' && m.kind === 'beam' ? 0.02 : 0.05), y = m.h / 2 + (m.kind === 'beam' ? -0.03 : 0.05); plate(add(m.a, d, 0.012), lat, up, d, x, y, 0.012, c[0]); plate(add(m.b, d, -0.012), lat, up, d, x, y, 0.012, c[c.length - 1]);
       }
       // skin the outline over the rings; a null separates the two sides of a joint
       const cA = rings.map(r => r && shade(add(m.a, d, Math.min(L - 0.05, Math.max(0.05, r.s)))));
+      if (truss) { // two chords and the zigzag between them, all as slim box bars
+        const cy = m.h / 2 - 0.03, sweep = (list, oy, x, y) => { const o = [[-x, oy - y], [x, oy - y], [x, oy + y], [-x, oy + y]]; for (let e = 0; e < 4; e++) { const a = o[e], b = o[(e + 1) % 4], ex = b[0] - a[0], ey = b[1] - a[1], el = Math.hypot(ex, ey), n = add(lat.map(v => v * ey / el), up, -ex / el); let prev = null; list.forEach((r, k) => { if (!r) { prev = null; return; } const v = [a, b].map((p, i) => vert(add(m.a, d, r.s), add(lat.map(v => v * p[0]), up, p[1]), (i - 0.5) * el, n, 0, r.d, cA[k], r.id, r.t)); if (prev) quad(prev[0], prev[1], v[1], v[0], n); prev = v; }); } };
+        sweep(rings, cy, m.w * 0.42, 0.028); sweep(rings, -cy, m.w * 0.34, 0.024);
+        for (const [a, b, s] of webs) { const tx = 0.016, ao = shade(add(m.a, d, (a.s + b.s) / 2)); for (const [ex, ey] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = ex ? lat.map(v => v * ex) : unit(add(up.map(v => v * ey), d, -ey * s * 0.8)), v = [a, b].map((r, i) => { const y = (i ? -s : s) * -cy * -1; return [-1, 1].map(k => vert(add(m.a, d, r.s), add(lat.map(v => v * (ex ? ex * tx : k * tx)), up, y + (ex ? k * tx : ey * tx)), 0, n, 0, r.d, ao, r.id, r.t)); }); quad(v[0][0], v[0][1], v[1][1], v[1][0], n); } }
+      }
       for (let e = 0; e < prof.length; e++) {
         const a = prof[e], b = prof[(e + 1) % prof.length], ex = b[0] - a[0], ey = b[1] - a[1], el = Math.hypot(ex, ey), n = add(lat.map(v => v * ey / el), up, -ex / el), code = el > 0.08 ? 1 : 0; let prev = null;
         rings.forEach((r, k) => { if (!r) { prev = null; return; } const ax = add(m.a, d, r.s), v = [a, b].map((p, i) => vert(ax, add(lat.map(v => v * p[0]), up, p[1]), (i - 0.5) * el, n, code, r.d, cA[k] * (a[2] || 1), r.id, r.t)); if (prev) quad(prev[0], prev[1], v[1], v[0], n); prev = v; });

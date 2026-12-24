@@ -9,7 +9,7 @@ export class Planner{
     // working levels: real floors, with tall storeys and shells subdivided every ~5 m
     const fy=sim.B.floorsY.slice(),top=sim.info.height;this.lv=[];if(sim.els.some(e=>kindOf(e)==='shell'))for(let y=fy[0];y<top-3;y+=5)this.lv.push(y);else this.lv=fy;
     // supports by floor: columns, core walls, bearing walls, shell pieces, reduced to a centre and a size
-    this.el=[];sim.els.forEach((e,id)=>{if(e.infill||!['col','core','wall','shell'].includes(kindOf(e))||e.floor>90)return;const m=massProps(e.poly);if(m.hi[1]-m.lo[1]<1.6&&kindOf(e)!=='shell')return;if(kindOf(e)!=='col'&&kindOf(e)!=='shell'&&Math.max(m.hi[0]-m.lo[0],m.hi[2]-m.lo[2])<.5)return;this.el.push({id,type:kindOf(e),lo:m.lo,hi:m.hi,c:m.c,floor:this.lv.findLastIndex(y=>y<=m.c[1])});});
+    this.el=[];sim.els.forEach((e,id)=>{if(e.infill||!['col','core','wall','shell'].includes(kindOf(e))||e.floor>90)return;const m=massProps(e.poly);if(m.hi[1]-m.lo[1]<1.6&&kindOf(e)!=='shell')return;if(kindOf(e)!=='col'&&kindOf(e)!=='shell'&&Math.max(m.hi[0]-m.lo[0],m.hi[2]-m.lo[2])<.5)return;this.el.push({id,core:kindOf(e)==='core'||!!e.lift,type:kindOf(e),lo:m.lo,hi:m.hi,c:m.c,floor:this.lv.findLastIndex(y=>y<=m.c[1])});});
     let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const e of this.el){a=Math.min(a,e.c[0]);b=Math.max(b,e.c[0]);c=Math.min(c,e.c[2]);d=Math.max(d,e.c[2]);}this.box=[a,b,c,d];
     this.nf=Math.max(1,this.lv.length);}
   floorOf(y){return Math.max(0,this.lv.findLastIndex(v=>v<=y+.05));}
@@ -53,7 +53,7 @@ export class Planner{
   floors(mode,f0,every){const n=this.nf;let l=[];if(mode==='this')l=[f0];else if(mode==='up')for(let f=f0;f<n;f++)l.push(f);else if(mode==='low3')l=[0,1,2].filter(f=>f<n);else if(mode==='alt')for(let f=f0%2;f<n;f+=2)l.push(f);else for(let f=0;f<n;f++)l.push(f);
     if(every>1)l=l.filter((_,i)=>i%every===0);return l;}
   pattern(kind,f,rp,side){
-    let S=this.el.filter(e=>e.floor===f);if(!S.length)return[];const core=S.filter(e=>kindOf(e)==='core'),sup=ring(S.filter(e=>kindOf(e)!=='core'));
+    let S=this.el.filter(e=>e.floor===f);if(!S.length)return[];const core=S.filter(e=>e.core),sup=ring(S.filter(e=>!e.core)); // around the lift: concrete walls, or the four steel columns of a full frame
     if(kind==='corners'){const src=sup.length?sup:S;let a=1e9,b=-1e9,c=1e9,d=-1e9;for(const e of src){a=Math.min(a,e.c[0]);b=Math.max(b,e.c[0]);c=Math.min(c,e.c[2]);d=Math.max(d,e.c[2]);}
       const o=[];for(const[x,z]of[[a,c],[b,c],[a,d],[b,d]]){let q=null,bd=1e9;for(const e of src){const v=Math.hypot(e.c[0]-x,e.c[2]-z);if(v<bd){bd=v;q=e;}}if(q&&!o.includes(q))o.push(q);}return o;}
     if(kind==='columns')return sup.length?sup:S;

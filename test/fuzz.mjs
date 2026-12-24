@@ -1,4 +1,4 @@
-import {Sim,ready} from '../src/sim/sim.js';await ready();const id=process.argv[2],m=new Sim(id,+process.argv[4]||1,process.argv[3]||'med');
+import {Sim,ready} from '../src/sim/sim.js';await ready();const id=process.argv[2],m=new Sim(id,+process.argv[4]||1,process.argv[3]||'med',true,{mat:process.env.MAT||'default'});
 const R=m.rnd,H=m.info.height,ev={};let mx=0,sum=0,n=0;const t0=performance.now();
 const ray=()=>{const a=R()*6.28,o=[Math.cos(a)*60,40+R()*20,Math.sin(a)*60],t=[(R()-.5)*m.info.footprint[0]*.9,R()*H*.6,(R()-.5)*m.info.footprint[1]*.9],d=t.map((v,i)=>v-o[i]),l=Math.hypot(...d);return{o,d:d.map(v=>v/l)}};
 const seq=[];let i=0;

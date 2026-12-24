@@ -8315,7 +8315,7 @@
   var light = { stiff: 0.12, rho: 1500, rebar: false, infill: true };
   var STEEL_BUILDINGS = [
     { id: "scales", name: "The Scales", floors: 12, height: 55, tag: "Hanging", mats: ["steel"], blurb: "Twelve floors and not one of them touches the ground. They hang from the roof, and the roof stands on four legs." },
-    { id: "xtower", name: "Double Cross", floors: 24, height: 88, tag: "Braced tube", mats: ["steel"], blurb: "Every floor passes its trouble on to the next cross. Follow the crosses down and you find four corners doing all the work." },
+    { id: "xtower", name: "Two Belts", floors: 24, height: 88, tag: "Steel frame", mats: ["steel"], blurb: "Steel from the pavement to the mast, with two dark belts that tie every column together. Break something below a belt and the belt carries it." },
     { id: "longarm", name: "The Long Arm", floors: 4, height: 41, tag: "Cantilever", mats: ["steel"], blurb: "Thirteen metres of office over nothing at all, held back by steel stays and one block of concrete. It really trusts that block." },
     { id: "fourlegs", name: "Four on the Floor", floors: 14, height: 69, tag: "On legs", mats: ["steel"], blurb: "A concrete tower on a steel table. The legs are in the middle of each side, because the corners were too easy." },
     { id: "clearspan", name: "The Clear Span", floors: 1, height: 15, tag: "Truss hall", mats: ["steel"], blurb: "Twenty-five metres without a column, and a restaurant hanging from the middle. The trusses are on the roof where you can reach them." }
@@ -8333,11 +8333,6 @@
     for (const s2 of [-1, 1]) for (let i2 = 0; i2 + 1 < n2; i2++) k2.beam([V2[i2][0] + V2[i2][1] / 2, top, s2 * e2], [V2[i2 + 1][0] - V2[i2 + 1][1] / 2, top, s2 * e2], { w: w2, h: h2, floor: f3 });
     for (const [x2, v2] of V2) k2.beam([x2, top - t2, -D3], [x2, top - t2, D3], { w: Math.min(v2, w2), h: ch, floor: f3, piece: 1.5 });
     k2.slab(x0, -D3, x1, D3, top, t2, { floor: f3, cell: o2.cell || 2, t: o2.roof ? ROOF : FLOOR });
-  }
-  function cross(k2, ax, at2, a2, b2, y0, y1, w2, f3) {
-    const P2 = (u3, y2) => ax ? [at2, y2, u3] : [u3, y2, at2];
-    k2.brace(P2(a2, y0), P2(b2, y1), { w: w2, floor: f3 });
-    k2.brace(P2(a2, y1), P2(b2, y0), { w: w2, floor: f3 });
   }
   var STEEL_MAKE = {
     /** Everything hangs: four mast legs, a truss across the top, two stacks of floors on hangers. A gap with small links keeps the stacks from leaning on the mast. */
@@ -8380,7 +8375,6 @@
         for (const q2 of [-1, 1]) {
           k2.beam([q2 * (mx + mw / 2), T5, s2 * cz], [q2 * 10.75, T5, s2 * cz], { w: 0.6, h: 0.7, floor: 99 });
           k2.brace([q2 * mx, T5 - 0.35, s2 * hz], [q2 * 7.1, R2 - 0.3, s2 * hz], { w: 0.3 });
-          k2.brace([q2 * mx, R2 - 0.3, s2 * hz], [q2 * 7.1, T5 - 0.8, s2 * hz], { w: 0.24 });
           k2.brace([q2 * 7.1, T5 - 0.8, s2 * hz], [q2 * 10.6, R2 - 0.3, s2 * hz], { w: 0.26 });
           k2.brace([q2 * mx, M3 - 0.5, s2 * (mz - 0.1)], [q2 * 10.5, T5 - 0.2, s2 * cz], { w: 0.3 });
           k2.brace([q2 * mx, M3 - 1.2, s2 * (mz - 0.1)], [q2 * 7.1, T5 - 0.2, s2 * cz], { w: 0.24 });
@@ -8389,14 +8383,6 @@
         k2.beam([s2 * mx, M3, -D3], [s2 * mx, M3, D3], { w: 0.5, h: 0.5, floor: 99 });
       }
       for (const x2 of [-10.6, -7.1, -3.6, -mx, mx, 3.6, 7.1, 10.6]) k2.beam([x2, T5, -D3], [x2, T5, D3], { w: 0.28, h: 0.4, floor: 99, piece: 1.6 });
-      const Y2 = [BASE + 3.5, F0 - 0.2];
-      for (let f3 = 2; f3 <= N3; f3 += 2) Y2.push(F0 + f3 * H3 - 0.2);
-      Y2.push(M3 - 0.4);
-      for (let i2 = 0; i2 + 1 < Y2.length; i2++) {
-        for (const s2 of [-1, 1]) cross(k2, 0, s2 * mz, -mx, mx, Y2[i2], Y2[i2 + 1], 0.22, i2 * 2);
-        for (const x2 of [-mx, mx]) if (i2 && i2 < Y2.length - 2) k2.brace([x2, Y2[i2], i2 % 2 ? mz : -mz], [x2, Y2[i2 + 1], i2 % 2 ? -mz : mz], { w: 0.22 });
-        else cross(k2, 1, x2, -mz, mz, Y2[i2], Y2[i2 + 1], 0.24, i2 * 2);
-      }
       for (const [a2, b2] of [[-10.7, -3.5], [3.5, 10.7]]) for (const s2 of [-1, 1]) k2.rail(0, s2 * (D3 - 0.1), a2, b2, R2, 1);
       for (const s2 of [-1, 1]) {
         k2.rail(1, s2 * 10.7, -D3, D3, R2, 1);
@@ -8412,9 +8398,9 @@
       for (const x2 of [-8, -5, 5, 8]) k2.prop("planter", x2, BASE, 0, 0);
       k2.decor.push({ m: SIGN, b: [-1.9, BASE + 3.75, mz + 0.1, 1.9, BASE + 3.9, mz + 1.3] });
     },
-    /** Tapering tube, big crosses on all four faces that only land on the corner columns. */
+    /** Tapering steel frame: nine columns, trusses under every floor, and two storey-high belt trusses hidden behind dark bands. */
     xtower(k2) {
-      const N3 = 24, t2 = 0.2, bh = 0.32, P2 = (f3) => 6.1 - f3 * 0.1, CW = (f3) => 0.72 - 0.012 * f3, MW = (f3) => 0.4 - 4e-3 * f3, Wd = (f3) => P2(f3) + CW(f3) / 2, Y2 = [BASE];
+      const N3 = 24, t2 = 0.2, bh = 0.32, P2 = (f3) => 6.1 - f3 * 0.1, CW = (f3) => 0.72 - 0.012 * f3, MW = (f3) => 0.56 - 9e-3 * f3, belt = (f3) => f3 === 8 || f3 === 16, Wd = (f3) => P2(f3) + CW(f3) / 2, Y2 = [BASE];
       for (let f3 = 0; f3 < N3; f3++) Y2.push(Y2[f3] + (f3 ? 3.2 : 4.9));
       for (let f3 = 0; f3 < N3; f3++) {
         const y3 = Y2[f3], y1 = Y2[f3 + 1] - t2, p3 = P2(f3), c2 = CW(f3), m2 = MW(f3), W5 = Wd(f3), q2 = W5 - m2 / 2, e2 = W5 - 0.16, g2 = m2 + 0.06;
@@ -8425,7 +8411,7 @@
           k2.scol(s2 * q2, 0, y3, y1, m2, { floor: f3 });
         }
         k2.scol(0, 0, y3, y1, g2, { floor: f3 });
-        const B2 = { w: 0.24, h: bh, floor: f3, piece: 1.7 };
+        const B2 = { w: 0.24, h: belt(f3) ? 1.5 : bh, floor: f3, piece: 1.7, ...belt(f3) ? { profile: "truss", w: 0.34, rho: 1100 } : {} };
         for (const s2 of [-1, 1]) for (const r2 of [-1, 1]) {
           const a2 = r2 * m2 / 2, b2 = r2 * (p3 - c2 / 2);
           k2.beam([a2, y1, s2 * e2], [b2, y1, s2 * e2], B2);
@@ -8435,7 +8421,11 @@
           k2.beam([0, y1, s2 * g2 / 2], [0, y1, s2 * (W5 - m2)], B2);
           k2.beam([s2 * g2 / 2, y1, 0], [s2 * (W5 - m2), y1, 0], B2);
         }
-        const top = y1 - bh;
+        const top = y1 - (belt(f3) ? 1.5 : bh);
+        if (belt(f3)) for (const s2 of [-1, 1]) {
+          k2.boxDecor(ACC, 0, s2 * (W5 + 0.05), -W5, W5, top - 0.1, y1, 0.05);
+          k2.boxDecor(ACC, 1, s2 * (W5 + 0.05), -W5, W5, top - 0.1, y1, 0.05);
+        }
         for (const s2 of [-1, 1]) for (const r2 of [-1, 1]) {
           const a2 = Math.min(r2 * m2 / 2, r2 * (p3 - c2 / 2)), b2 = Math.max(r2 * m2 / 2, r2 * (p3 - c2 / 2)), o2 = { div: 1.6, rows: f3 ? 1 : 2, split: 0.7 };
           k2.window(0, s2 * (W5 - 0.14), a2, b2, y3 + 0.02, top, [0, 0, s2], o2);
@@ -8445,23 +8435,17 @@
           k2.boxDecor(ACC, 0, s2 * (W5 + 0.03), -W5, W5, y1 - bh, y1 + t2, 0.05);
           k2.boxDecor(ACC, 1, s2 * (W5 + 0.03), -W5, W5, y1 - bh, y1 + t2, 0.05);
         }
-        if (f3 % 2 === 0) {
+        for (const s2 of [-1, 1]) for (const r2 of [-1, 1]) for (const u3 of f3 % 2 ? [0.33, 0.67] : [0.5]) {
+          const a2 = 0.12, b2 = W5 - 0.28, x2 = r2 * (g2 / 2 + (p3 - g2 / 2) * u3);
+          if (!belt(f3)) k2.beam([x2, y1, s2 * a2], [x2, y1, s2 * b2], { w: 0.16, h: bh, floor: f3, piece: 2.2, rho: 700, profile: "truss" });
+        }
+        if (f3 % 2 === 0 && 0) {
           k2.wall(0, 1.5, 0.35, W5 - 1.6, y3, y1, 0.13, { floor: f3, e: light, cell: 2.4 });
-        } else k2.wall(1, -1.5, -W5 + 1.6, -0.35, y3, y1, 0.13, { floor: f3, e: light, cell: 2.4 });
+        } else if (0) k2.wall(1, -1.5, -W5 + 1.6, -0.35, y3, y1, 0.13, { floor: f3, e: light, cell: 2.4 });
         const K2 = ["office", "office", "living", "bed"];
         k2.room(K2[f3 % 4], 0.5, -W5 + 0.9, W5 - 0.9, -0.5, y3);
         if (k2.q > 0.7 || f3 % 2) k2.room(K2[(f3 + 1) % 4], -W5 + 0.9, 0.5, -0.5, W5 - 0.9, y3);
         k2.slab(-W5, -W5, W5, W5, Y2[f3 + 1], t2, { floor: f3 + 1, cell: 2.35, t: f3 === N3 - 1 ? ROOF : FLOOR, caps: [[-p3, -p3], [p3, -p3], [-p3, p3], [p3, p3]], side: ACC });
-      }
-      for (let i2 = 0; i2 < 4; i2++) {
-        const f3 = i2 * 6, d2 = 0.13, w2 = 0.4 - 0.03 * i2, A2 = [P2(f3), Y2[f3] + (i2 ? 0.5 : 2.9), Wd(f3) + d2], B2 = [0, Y2[f3 + 3] + 0.25, Wd(f3 + 3) + d2], C2 = [P2(f3 + 5), Y2[f3 + 6] - t2 - 0.5, Wd(f3 + 5) + d2];
-        for (const s2 of [-1, 1]) for (const r2 of [-1, 1]) {
-          const X2 = (q2) => [r2 * q2[0], q2[1], s2 * q2[2]], Z2 = (q2) => [s2 * q2[2], q2[1], r2 * q2[0]];
-          for (const G4 of [X2, Z2]) {
-            k2.brace(G4(A2), G4(B2), { w: w2, floor: f3 });
-            k2.brace(G4(B2), G4(C2), { w: w2, floor: f3 + 3 });
-          }
-        }
       }
       const y2 = Y2[N3], W4 = Wd(N3 - 1);
       k2.floorsY.push(y2);
@@ -8510,15 +8494,9 @@
         k2.room(f3 % 2 ? "office" : "living", X2[2] + 0.3, -D3 + 0.3, X2[4] - 0.4, -0.3, y2);
         k2.room(f3 % 2 ? "living" : "kitchen", X2[0] + 0.4, -D3 + 0.4, X2[1] - 0.3, D3 - 0.4, y2);
       }
-      for (const s2 of [-1, 1]) for (let f3 = 0; f3 < N3; f3 += 2) for (let i2 = 0; i2 < 4; i2++) {
-        const a2 = i2 ? X2[i2] : X2[1], b2 = i2 ? X2[i2 + 1] : X2[0];
-        k2.brace([a2, F0 + (f3 + 2) * H3 - 0.25, s2 * (D3 + 0.3)], [b2, F0 + f3 * H3 - 0.2, s2 * (D3 + 0.3)], { w: 0.26, floor: f3 + 1 });
-      }
       for (const y2 of [BASE + 6.2, R2 + 5.6, M3]) {
         k2.beam([px, y2, -D3], [px, y2, D3], { w: 0.8, h: 0.8, floor: y2 > R2 ? 99 : 0 });
       }
-      cross(k2, 1, px, -pz, pz, BASE + 6, F0 - 0.4, 0.26, 0);
-      cross(k2, 1, px, -pz, pz, R2 + 0.2, R2 + 5.2, 0.24, 99);
       const ax0 = o2 - 14.2, ax1 = o2 - 10.7, ah = 3.6;
       k2.add("core", box(ax0, BASE, -5.2, ax1, BASE + ah, 5.2, { all: CORE, t: CORE }), k2.grid(ax0, BASE, -5.2, ax1, BASE + ah, 5.2, 1.75), { floor: 0 });
       for (const s2 of [-1, 1]) {
@@ -8566,11 +8544,9 @@
       const lo = L1 - 0.6, hi = L2 - 0.6;
       for (const s2 of [-1, 1]) {
         for (const r2 of [-1, 1]) {
-          cross(k2, 0, s2 * rc, r2 * 0.7, r2 * rc, lo, hi, 0.42, 1);
-          cross(k2, 1, s2 * rc, r2 * 0.7, r2 * rc, lo, hi, 0.42, 1);
+          k2.brace([r2 * 0.7, lo, s2 * rc], [r2 * rc, hi, s2 * rc], { w: 0.5, floor: 1 });
+          k2.brace([s2 * rc, lo, r2 * 0.7], [s2 * rc, hi, r2 * rc], { w: 0.5, floor: 1 });
         }
-        k2.brace([0, hi, s2 * (I2 + 0.1)], [0, L1 - u3 - 0.6, 0], { w: 0.4 });
-        k2.brace([s2 * (I2 + 0.1), hi, 0], [0, L1 - u3 - 0.6, 0], { w: 0.4 });
         k2.brace([0, lo, s2 * (I2 + 0.1)], [0, L2 - 0.6, 0], { w: 0.36 });
         k2.brace([s2 * (I2 + 0.1), lo, 0], [0, L2 - 0.6, 0], { w: 0.36 });
         k2.rail(0, s2 * (W4 - 0.05), lw / 2, W4, L1, 1);
@@ -8640,12 +8616,6 @@
         for (const i2 of [2, 4, 6]) k2.beam([X2(i2), T5, Z2[r2] + 0.16], [X2(i2), T5, Z2[r2 + 1] - 0.16], { w: 0.22, h: 0.3, floor: 1, piece: 1.6 });
         k2.slab(-E2, a2, E2, b2, B2, dk, { floor: 1, cell: 2.1, t: ROOF, e: { rho: 3e3 } });
       }
-      for (const r2 of [0, 3]) for (const i2 of [2, 4]) {
-        const y3 = T5 - 0.18, a2 = Z2[r2], b2 = Z2[r2 + 1];
-        k2.brace([X2(i2), y3, a2], [X2(i2 + 2), y3, b2], { w: 0.12 });
-        k2.brace([X2(i2), y3, b2], [X2(i2 + 2), y3, a2], { w: 0.12 });
-      }
-      for (const s2 of [-1, 1]) for (const r2 of [0, 3]) cross(k2, 1, s2 * (cx + 0.2), Z2[r2], Z2[r2 + 1], BASE + 3.4, B2 - 0.3, 0.2, 0);
       const G4 = [-E2, -7.5, -2.5, 2.5, 7.5, E2], gw = 0.36, gt = BASE + 3.2;
       for (const s2 of [-1, 1]) {
         for (const x2 of G4.slice(1, -1)) k2.scol(x2, s2 * 10, BASE, B2 - cb, gw);
@@ -9037,7 +9007,7 @@
     member(kind, a2, b2, w2, h2, poly, o2 = {}) {
       const L2 = Math.hypot(b2[0] - a2[0], b2[1] - a2[1], b2[2] - a2[2]), n2 = Math.max(1, Math.round(L2 / (o2.piece || 1.3))), s2 = Array.from({ length: n2 }, (_2, i2) => a2.map((v2, q2) => v2 + (b2[q2] - v2) * (i2 + 0.5) / n2));
       const id = this.add(kind === "col" ? "scol" : kind === "plate" ? "plate" : "beam", poly, s2, { rho: o2.rho || 1700, floor: o2.floor || 0, steel: true, ...o2.e || {} });
-      this.steel.push({ kind, eid: id, a: a2, b: b2, w: w2, h: h2, up: kind === "col" ? [0, 0, 1] : [0, 1, 0] });
+      this.steel.push({ kind, eid: id, a: a2, b: b2, w: w2, h: h2, ...o2.profile ? { profile: o2.profile } : {}, up: kind === "col" ? [0, 0, 1] : [0, 1, 0] });
       return id;
     }
     /** steel column, w = outer size of the profile */
@@ -9827,64 +9797,131 @@
     const B2 = (e2) => {
       const m2 = e2.bb || (e2.bb = massProps(e2.poly));
       return [...m2.lo, ...m2.hi];
-    }, tops = /* @__PURE__ */ new Map(), r2 = (v2) => Math.round(v2 * 100) / 100;
-    for (const c2 of k2.cols) {
+    }, tops = /* @__PURE__ */ new Map(), r2 = (v2) => Math.round(v2 * 100) / 100, put = (c2) => {
+      const y2 = r2(c2.y);
+      if (!tops.has(y2)) tops.set(y2, []);
+      tops.get(y2).push(c2);
+    };
+    for (const c2 of k2.cols.slice()) {
       const e2 = k2.el[c2.e];
       if (e2.type !== "col") continue;
       const b2 = B2(e2), w2 = b2[3] - b2[0], d2 = b2[5] - b2[2], n2 = Math.max(2, Math.round((b2[4] - b2[1]) / 1.25)), x2 = (b2[0] + b2[3]) / 2, z2 = (b2[2] + b2[5]) / 2;
       Object.assign(e2, { type: "scol", steel: true, rho: 1700, poly: box(...b2, { all: STEEL2 }), sites: Array.from({ length: n2 }, (_2, i2) => [x2, b2[1] + (i2 + 0.5) * (b2[4] - b2[1]) / n2, z2]) });
       k2.steel.push({ kind: "col", eid: c2.e, a: [x2, b2[1], z2], b: [x2, b2[4], z2], w: w2, h: d2, up: [0, 0, 1] });
-      const y2 = r2(b2[4]);
-      if (!tops.has(y2)) tops.set(y2, []);
-      tops.get(y2).push({ x: x2, z: z2, w: w2, d: d2, y0: b2[1], y: b2[4], f: c2.floor });
+      put({ x: x2, z: z2, w: w2, d: d2, y0: b2[1], y: b2[4], f: c2.floor });
     }
-    let xs = [1e9, -1e9], zs = [1e9, -1e9];
-    for (const l2 of tops.values()) for (const c2 of l2) {
-      xs = [Math.min(xs[0], c2.x), Math.max(xs[1], c2.x)];
-      zs = [Math.min(zs[0], c2.z), Math.max(zs[1], c2.z)];
+    const cores = [];
+    if (full) k2.el.forEach((e2, i2) => {
+      if (e2.type !== "core" || !e2.poly) return;
+      const b2 = B2(e2), near = cores.filter((c3) => Math.abs(c3.b[1] - b2[1]) < 0.1 && b2[0] < c3.b[3] + 0.15 && b2[3] > c3.b[0] - 0.15 && b2[2] < c3.b[5] + 0.15 && b2[5] > c3.b[2] - 0.15), c2 = { b: b2.slice(), ids: [i2], f: e2.floor || 0 };
+      for (const n2 of near) {
+        for (let q2 = 0; q2 < 3; q2++) {
+          c2.b[q2] = Math.min(c2.b[q2], n2.b[q2]);
+          c2.b[q2 + 3] = Math.max(c2.b[q2 + 3], n2.b[q2 + 3]);
+        }
+        c2.ids.push(...n2.ids);
+        cores.splice(cores.indexOf(n2), 1);
+      }
+      cores.push(c2);
+    });
+    for (const g2 of cores) {
+      const c2 = { cx: (g2.b[0] + g2.b[3]) / 2, cz: (g2.b[2] + g2.b[5]) / 2, w: g2.b[3] - g2.b[0], d: g2.b[5] - g2.b[2], y: g2.b[1], y1: g2.b[4], f: g2.f }, s2 = 0.34, X2 = c2.w / 2, Z2 = c2.d / 2;
+      for (const i2 of g2.ids) {
+        const e2 = k2.el[i2];
+        const b2 = B2(e2), q2 = b2[3] - b2[0] > b2[5] - b2[2] ? [[1, 0, 0, c2.cx + X2 - s2], [-1, 0, 0, -(c2.cx - X2 + s2)]] : [[0, 0, 1, c2.cz + Z2 - s2], [0, 0, -1, -(c2.cz - Z2 + s2)]];
+        for (const p3 of q2) if (e2.poly) e2.poly = clip(e2.poly, ...p3, INT2) || null;
+        e2.bb = null;
+        Object.assign(e2, { type: "wall", infill: true, rho: 1100, stiff: 0.12, rebar: false });
+        if (e2.poly) {
+          for (const f3 of e2.poly.f) if (f3.m === CORE3) f3.m = INT2;
+        }
+      }
+      for (const a2 of c2.w < 0.8 ? [0] : [-1, 1]) for (const b2 of c2.d < 0.8 ? [0] : [-1, 1]) {
+        const x2 = c2.cx + a2 * (X2 - s2 / 2), z2 = c2.cz + b2 * (Z2 - s2 / 2);
+        k2.scol(x2, z2, c2.y, c2.y1, s2, { floor: c2.f, piece: 1.7, e: { lift: true } });
+        put({ x: x2, z: z2, w: s2, d: s2, y0: c2.y, y: c2.y1, f: c2.f, core: true });
+      }
     }
     const solid = k2.el.filter((e2) => e2.poly && (e2.type === "core" || e2.type === "bridge")), hit = (b2, e2) => {
       const q2 = B2(e2);
       return b2[0] < q2[3] - 0.01 && b2[3] > q2[0] + 0.01 && b2[1] < q2[4] - 0.01 && b2[4] > q2[1] + 0.01 && b2[2] < q2[5] - 0.01 && b2[5] > q2[2] + 0.01;
     }, H3 = 0.34, W4 = 0.24;
-    let nb = 0;
-    for (const l2 of tops.values()) for (const ax of [0, 1]) {
-      const rows = /* @__PURE__ */ new Map();
-      for (const c2 of l2) {
-        const q2 = r2(ax ? c2.x : c2.z), key = [...rows.keys()].find((v2) => Math.abs(v2 - q2) < 0.12) ?? q2;
-        if (!rows.has(key)) rows.set(key, []);
-        rows.get(key).push(c2);
+    const trim = (bb, y2) => {
+      for (const e2 of k2.el) {
+        if (!e2.poly || e2.steel || e2.type !== "wall" && e2.type !== "parapet") continue;
+        if (!hit(bb, e2)) continue;
+        const g2 = B2(e2);
+        if (g2[1] > y2 - 0.08) {
+          e2.poly = null;
+          continue;
+        }
+        e2.poly = clip(e2.poly, 0, 1, 0, y2, CORE3) || null;
+        e2.bb = null;
+        if (e2.poly) e2.sites = e2.sites.map((s2) => [s2[0], Math.min(s2[1], y2 - 0.1), s2[2]]);
       }
-      for (const row2 of rows.values()) {
-        row2.sort((a2, b2) => ax ? a2.z - b2.z : a2.x - b2.x);
-        for (let i2 = 0; i2 + 1 < row2.length; i2++) {
-          const a2 = row2[i2], b2 = row2[i2 + 1], p3 = ax ? a2.z + a2.d / 2 : a2.x + a2.w / 2, q2 = ax ? b2.z - b2.d / 2 : b2.x - b2.w / 2, m2 = ax ? a2.x : a2.z;
-          if (q2 - p3 < 0.8 || q2 - p3 > 9.5 || Math.abs(ax ? a2.x - b2.x : a2.z - b2.z) > 0.05) continue;
-          const bb = ax ? [m2 - W4 / 2, a2.y - H3, p3, m2 + W4 / 2, a2.y, q2] : [p3, a2.y - H3, m2 - W4 / 2, q2, a2.y, m2 + W4 / 2];
-          if (solid.some((e2) => hit(bb, e2))) continue;
-          for (const e2 of k2.el) {
-            if (!e2.poly || e2.steel || e2.type !== "wall" && e2.type !== "parapet") continue;
-            if (!hit(bb, e2)) continue;
-            const g2 = B2(e2);
-            if (g2[1] > a2.y - H3 - 0.08) {
-              e2.poly = null;
-              continue;
-            }
-            e2.poly = clip(e2.poly, 0, 1, 0, a2.y - H3, CORE3) || null;
-            e2.bb = null;
-            if (e2.poly) e2.sites = e2.sites.map((s2) => [s2[0], Math.min(s2[1], a2.y - H3 - 0.1), s2[2]]);
-          }
-          if (ax) k2.beam([m2, a2.y, p3], [m2, a2.y, q2], { w: W4, h: H3, floor: a2.f });
-          else k2.beam([p3, a2.y, m2], [q2, a2.y, m2], { w: W4, h: H3, floor: a2.f });
-          nb++;
-          const edge = ax ? Math.abs(m2 - xs[0]) < 0.6 || Math.abs(m2 - xs[1]) < 0.6 : Math.abs(m2 - zs[0]) < 0.6 || Math.abs(m2 - zs[1]) < 0.6;
-          if (full && edge && (a2.f + i2) % 2 === 0) {
-            const lo = Math.max(a2.y0, b2.y0) + 0.15, hi = a2.y - H3, P2 = (u3, y2) => ax ? [m2, y2, u3] : [u3, y2, m2];
-            k2.brace(P2(ax ? a2.z : a2.x, lo), P2(ax ? b2.z : b2.x, hi), { floor: a2.f });
-            k2.brace(P2(ax ? a2.z : a2.x, hi), P2(ax ? b2.z : b2.x, lo), { floor: a2.f });
+    };
+    const plan = [], long = k2.el.reduce((s2, e2) => s2 + (e2.poly ? e2.sites.length : 0), 0) > 2e3 ? 2.1 : 1.3;
+    for (const [y2, l2] of tops) {
+      const lines = [[], []];
+      for (const ax of [0, 1]) {
+        const rows = /* @__PURE__ */ new Map();
+        for (const c2 of l2) {
+          const q2 = r2(ax ? c2.x : c2.z), key = [...rows.keys()].find((v2) => Math.abs(v2 - q2) < 0.12) ?? q2;
+          if (!rows.has(key)) rows.set(key, []);
+          rows.get(key).push(c2);
+        }
+        for (const row2 of rows.values()) {
+          row2.sort((a2, b2) => ax ? a2.z - b2.z : a2.x - b2.x);
+          for (let i2 = 0; i2 + 1 < row2.length; i2++) {
+            const a2 = row2[i2], b2 = row2[i2 + 1], p3 = ax ? a2.z + a2.d / 2 : a2.x + a2.w / 2, q2 = ax ? b2.z - b2.d / 2 : b2.x - b2.w / 2, m2 = ax ? a2.x : a2.z;
+            if (q2 - p3 < 0.8 || q2 - p3 > 9.5 || Math.abs(ax ? a2.x - b2.x : a2.z - b2.z) > 0.05) continue;
+            const bb = ax ? [m2 - W4 / 2, a2.y - H3, p3, m2 + W4 / 2, a2.y, q2] : [p3, a2.y - H3, m2 - W4 / 2, q2, a2.y, m2 + W4 / 2];
+            if (solid.some((e2) => hit(bb, e2))) continue;
+            trim(bb, a2.y - H3);
+            if (ax) k2.beam([m2, a2.y, p3], [m2, a2.y, q2], { w: W4, h: H3, floor: a2.f, piece: long });
+            else k2.beam([p3, a2.y, m2], [q2, a2.y, m2], { w: W4, h: H3, floor: a2.f, piece: long });
+            lines[ax].push({ m: m2, p: p3, q: q2, core: a2.core && b2.core });
           }
         }
       }
+      const f3 = l2[0].f, runs = (ax) => {
+        const L2 = lines[ax], out = [];
+        if (L2.length < 2) return out;
+        const lo = Math.min(...L2.map((b2) => b2.p)), hi = Math.max(...L2.map((b2) => b2.q)), n2 = Math.max(1, Math.round((hi - lo) / 1.9));
+        for (let i2 = 0; i2 < n2; i2++) {
+          const u3 = lo + (i2 + 0.5) * (hi - lo) / n2, on = L2.filter((b2) => u3 > b2.p + 0.12 && u3 < b2.q - 0.12).sort((a2, b2) => a2.m - b2.m);
+          for (let j2 = 0; j2 + 1 < on.length; j2++) {
+            if (on[j2].core && on[j2 + 1].core) continue;
+            let parts = [[on[j2].m + W4 / 2, on[j2 + 1].m - W4 / 2]];
+            for (const e2 of solid) {
+              const g2 = B2(e2);
+              if (y2 < g2[1] + 0.05 || y2 - H3 > g2[4] - 0.05) continue;
+              const c2 = ax ? [g2[2], g2[5], g2[0], g2[3]] : [g2[0], g2[3], g2[2], g2[5]];
+              if (u3 + 0.08 < c2[0] || u3 - 0.08 > c2[1]) continue;
+              parts = parts.flatMap(([a2, b2]) => b2 <= c2[2] || a2 >= c2[3] ? [[a2, b2]] : [[a2, c2[2]], [c2[3], b2]].filter((v2) => v2[1] - v2[0] > 0.05));
+            }
+            for (const [a2, b2] of parts) if (b2 - a2 > 1.4 && b2 - a2 < 13.5) out.push({ ax, u: u3, a: a2, b: b2, y: y2, f: f3 });
+          }
+        }
+        return out;
+      };
+      const A2 = runs(0), C2 = runs(1), worth = (v2) => {
+        const t2 = v2.reduce((s2, t3) => s2 + t3.b - t3.a, 0);
+        return t2 / (1 + 0.05 * t2 / Math.max(1, v2.length));
+      };
+      plan.push(...worth(A2) >= worth(C2) ? A2 : C2);
+    }
+    const have = k2.el.reduce((s2, e2) => s2 + (e2.poly ? e2.sites.length : 0), 0), need = plan.reduce((s2, t2) => s2 + Math.max(1, Math.round((t2.b - t2.a) / 2.1)), 0), keep = Math.min(1, Math.max(0.25, (2650 - have) / Math.max(1, need)));
+    let acc2 = 0;
+    for (const t2 of plan) {
+      acc2 += keep;
+      if (acc2 < 1) continue;
+      acc2 -= 1;
+      const w2 = 0.16, h2 = 0.32, bb = t2.ax ? [t2.a, t2.y - h2, t2.u - w2 / 2, t2.b, t2.y, t2.u + w2 / 2] : [t2.u - w2 / 2, t2.y - h2, t2.a, t2.u + w2 / 2, t2.y, t2.b];
+      trim(bb, t2.y - h2);
+      const o2 = { w: w2, h: h2, floor: t2.f, piece: 2.1, rho: 700, profile: "truss" };
+      if (t2.ax) k2.beam([t2.a, t2.y, t2.u], [t2.b, t2.y, t2.u], o2);
+      else k2.beam([t2.u, t2.y, t2.a], [t2.u, t2.y, t2.b], o2);
     }
     for (const [i2, e2] of k2.el.entries()) {
       if (!e2.poly) continue;
@@ -10000,7 +10037,7 @@
           if (p3 < 0 || q3 < 0 || p3 === q3) continue;
           cids = [p3, q3];
         } else cids = (by.get(m2.eid) || []).sort((p3, q3) => t2(chunks[p3]) - t2(chunks[q3]));
-        if (cids.length) steel.members.push({ id: steel.members.length, kind: m2.kind, cids, a: m2.a, b: m2.b, w: m2.w, h: m2.h, up: m2.up });
+        if (cids.length) steel.members.push({ id: steel.members.length, kind: m2.kind, cids, a: m2.a, b: m2.b, w: m2.w, h: m2.h, up: m2.up, ...m2.profile ? { profile: m2.profile } : {} });
       }
     }
     const cols = k2.cols.filter((c2) => c2.floor < 90);
@@ -10577,7 +10614,7 @@
         const m2 = massProps(e2.poly);
         if (m2.hi[1] - m2.lo[1] < 1.6 && kindOf(e2) !== "shell") return;
         if (kindOf(e2) !== "col" && kindOf(e2) !== "shell" && Math.max(m2.hi[0] - m2.lo[0], m2.hi[2] - m2.lo[2]) < 0.5) return;
-        this.el.push({ id, type: kindOf(e2), lo: m2.lo, hi: m2.hi, c: m2.c, floor: this.lv.findLastIndex((y2) => y2 <= m2.c[1]) });
+        this.el.push({ id, core: kindOf(e2) === "core" || !!e2.lift, type: kindOf(e2), lo: m2.lo, hi: m2.hi, c: m2.c, floor: this.lv.findLastIndex((y2) => y2 <= m2.c[1]) });
       });
       let a2 = 1e9, b2 = -1e9, c2 = 1e9, d2 = -1e9;
       for (const e2 of this.el) {
@@ -10756,7 +10793,7 @@
     pattern(kind, f3, rp, side) {
       let S2 = this.el.filter((e2) => e2.floor === f3);
       if (!S2.length) return [];
-      const core = S2.filter((e2) => kindOf(e2) === "core"), sup = ring(S2.filter((e2) => kindOf(e2) !== "core"));
+      const core = S2.filter((e2) => e2.core), sup = ring(S2.filter((e2) => !e2.core));
       if (kind === "corners") {
         const src = sup.length ? sup : S2;
         let a2 = 1e9, b2 = -1e9, c2 = 1e9, d2 = -1e9;
@@ -12440,7 +12477,7 @@
     const l2 = Math.hypot(v2[0], v2[1], v2[2]) || 1;
     return [v2[0] / l2, v2[1] / l2, v2[2] / l2];
   };
-  var cross2 = (a2, b2) => [a2[1] * b2[2] - a2[2] * b2[1], a2[2] * b2[0] - a2[0] * b2[2], a2[0] * b2[1] - a2[1] * b2[0]];
+  var cross = (a2, b2) => [a2[1] * b2[2] - a2[2] * b2[1], a2[2] * b2[0] - a2[0] * b2[2], a2[0] * b2[1] - a2[1] * b2[0]];
   var T4 = [0, 0, 0];
   var T22 = [0, 0, 0];
   var ready = () => KC.init();
@@ -12964,7 +13001,7 @@
       }
       if (j2) this.emit({ e: "steelBend", id: j2[0], i: j2[1], p: p3 });
       const h2 = Math.max(S2.g[o2 + 20], S2.g[o2 + 21]), t2 = [0, 1, 2].map((k2) => S2.g[o2 + 3 + k2]), v2 = [0, 1, 2].map((k2) => S2.g[o2 + 6 + k2]), n2 = [0, 1, 2].map((k2) => S2.g[o2 + k2]), A2 = S2.A[e2];
-      for (const s2 of [-0.36, 0.36]) this.latent.push({ a: a2, b: b2, p: c2.map((q2, k2) => q2 + t2[k2] * s2 * S2.g[o2 + 20] + v2[k2] * s2 * S2.g[o2 + 21]), n: n2, r: 0.05, cap: Math.min(6e6, S2.ft[e2] * A2 * 0.5), steel: j2 || [-1, 0], h: h2 });
+      this.latent.push({ a: a2, b: b2, p: c2.slice(), n: n2, r: 0.05, cap: Math.min(11e6, S2.ft[e2] * A2 * 0.9), steel: j2 || [-1, 0], h: h2 });
     }
     shatterPane(g2, imp, v2) {
       if (!g2.on) return;
@@ -13611,7 +13648,7 @@
     }
     // -- cutter
     planeNodes(o2, d1, d2, tmin, tmax, out) {
-      const n2 = norm4(cross2(d1, d2)), m2 = norm4([d1[0] + d2[0], d1[1] + d2[1], d1[2] + d2[2]]), ca = Math.min(d1[0] * m2[0] + d1[1] * m2[1] + d1[2] * m2[2], 0.99999), S2 = this.S, sa = Math.sqrt(1 - ca * ca);
+      const n2 = norm4(cross(d1, d2)), m2 = norm4([d1[0] + d2[0], d1[1] + d2[1], d1[2] + d2[2]]), ca = Math.min(d1[0] * m2[0] + d1[1] * m2[1] + d1[2] * m2[2], 0.99999), S2 = this.S, sa = Math.sqrt(1 - ca * ca);
       for (let s2 = 0; s2 < this.slotHi; s2++) {
         const r2 = this.slots[s2];
         if (!r2 || s2 && r2.kind !== "isl") continue;
@@ -13701,7 +13738,7 @@
         for (const x2 of S2.adj[i2].slice()) this.breakBond(x2, "cut");
         this.scorch[i2] = 1.8;
         this.impulses.push({ i: i2, v: [h2.n[0] * 3, 0.4, h2.n[2] * 3] });
-        const w2 = norm4(cross2(d2, [0, 1, 0]));
+        const w2 = norm4(cross(d2, [0, 1, 0]));
         this.emit({ e: "cut", pts: [h2.p.map((v2, a2) => v2 - w2[a2] * 0.5), h2.p, h2.p.map((v2, a2) => v2 + w2[a2] * 0.5)] });
         this.emit({ e: "hit", tool: "cut", p: h2.p, n: h2.n, k: 0.7, m: "steel" });
         this.solverQuiet = 0;
@@ -13740,7 +13777,7 @@
             this.impulses.push({ i: j2, v: [h2.n[0] * 3.2 + this.rand(-0.4, 0.4), 0.6, h2.n[2] * 3.2 + this.rand(-0.4, 0.4)] });
           }
         }
-        const sd = norm4(cross2(slant, d2)), w2 = e2.type === "col" ? 0.45 : 1.1;
+        const sd = norm4(cross(slant, d2)), w2 = e2.type === "col" ? 0.45 : 1.1;
         for (const q2 of [up, dn]) this.emit({ e: "cut", pts: [q2.map((v2, a2) => v2 + sd[a2] * w2), q2, q2.map((v2, a2) => v2 - sd[a2] * w2)] });
       } else {
         for (const j2 of near) if (j2 === i2 || this.rnd() < 0.35) this.knock(j2, "cut");
@@ -14038,6 +14075,22 @@
             acc(rest, os, F2, cap);
             const load = this.awake / this.q.awake, busy = load > 1, multi = S2.adj[N3].length > 0;
             if (s2 && multi && o2.kind !== "ball" && r2.nodes.length < (load > 1 ? 30 : load > 0.7 ? 9 : 4)) continue;
+            if (multi && this.isSteel(N3)) {
+              let w2 = -1, wd = -1;
+              for (const e2 of S2.adj[N3].slice()) {
+                const own = S2.kind[e2] > 1;
+                S2.dmg[e2] = Math.min(1, S2.dmg[e2] + (own ? 0.1 / this.P.steelTough : 0.4) * Math.min(3, F2 / cap) * (0.6 + 0.8 * this.rnd()));
+                if (S2.dmg[e2] >= 1) {
+                  if (!own) this.breakBond(e2, "hit");
+                  else if (S2.dmg[e2] + S2.util[e2] > wd) {
+                    wd = S2.dmg[e2] + S2.util[e2];
+                    w2 = e2;
+                  }
+                }
+              }
+              if (w2 >= 0) this.breakBond(w2, "hit");
+              continue;
+            }
             if (multi) this.knock(N3, "hit");
             else if (busy) continue;
             const hard = F2 / cap;
@@ -14111,7 +14164,7 @@
     /** Sustained overload wears bonds down; softened bonds shed load to their neighbours, which then start to creep themselves. */
     damage(list, dt, creepK) {
       const S2 = this.S;
-      let worst = 0, wi = -1, top = 0, nt = 0, over = 0, cand = null;
+      let worst = 0, wi = -1, top = 0, nt = 0, over = 0, cand = null, steelCand = null;
       const P2 = this.P, at2 = P2.creepAt, span = at2 === 0.72 ? 0.28 : Math.max(0.02, 1 - at2), soft = P2.soft, crp = P2.creep * (this.weak ? 1.8 : 1);
       for (let k2 = 0; k2 < list.length; k2++) {
         const e2 = list[k2];
@@ -14120,7 +14173,10 @@
         let u3 = S2.utilOf(e2) / (1 - (S2.kind[e2] > 1 ? 0.12 : 0.45) * dm);
         const us = S2.util[e2] += (u3 - S2.util[e2]) * (creepK === 1 ? 0.12 : 0.6);
         if (S2.kind[e2] > 1) {
-          if (us > 0.55) this.yields(e2, u3, us, dt, creepK);
+          if (us > 0.55) {
+            const y2 = this.yields(e2, u3, us, dt, creepK);
+            if (y2) (steelCand || (steelCand = [])).push([y2, e2]);
+          }
           if (us > 0.3) {
             top += us * us * us;
             nt += us * us;
@@ -14163,6 +14219,11 @@
           nt += us * us;
         }
       }
+      if (steelCand) {
+        steelCand.sort((a2, b2) => b2[0] - a2[0]);
+        const mx = 1 + list.length * 12e-4;
+        for (let k2 = 0; k2 < steelCand.length && k2 < mx; k2++) this.breakBond(steelCand[k2][1], "stress");
+      }
       if (cand) {
         cand.sort((a2, b2) => b2[0] - a2[0]);
         const mx = (2 + list.length * 5e-3) / (1 + 0.35 * (this.tough - 1)) / this.P.whole;
@@ -14187,10 +14248,11 @@
         if (us > 1) {
           S2.dmg[e2] += Math.min(4, us - 1) * dt * 1.8 / tough;
           if (S2.dmg[e2] >= 1) {
-            this.breakBond(e2, "stress");
+            S2.dmg[e2] = 0.97;
+            return us;
           }
         }
-        return;
+        return 0;
       }
       if (us <= 1.02) return;
       const bar = S2.kind[e2] === 3, mu = us / S2.sf[e2];
@@ -14308,12 +14370,13 @@
           if (keep.length < 900) keep.push(l2);
           continue;
         }
-        if (this.links.length > 520) {
-          this.snapped(this.links.shift());
+        if (this.links.length > (this.coarse ? 950 : 520)) {
+          const k2 = this.links.findIndex((q2) => !q2.steel);
+          this.snapped(k2 >= 0 ? this.links.splice(k2, 1)[0] : this.links.shift());
         }
         const id = this.linkId++, P2 = this.P;
         if (l2.steel) {
-          this.links.push({ id, a: a2, b: b2, p: l2.p, L: 0.03, max: this.rand(0.7, 1.5) * P2.steelTough, cap: l2.cap * P2.steelYield, bk: 0.16 * P2.steelBend, age: 0, steel: l2.steel });
+          this.links.push({ id, a: a2, b: b2, p: l2.p, L: 0.03, max: this.rand(0.7, 1.5) * P2.steelTough, cap: l2.cap * P2.steelYield, bk: 0.3 * P2.steelBend, age: 0, steel: l2.steel });
           continue;
         }
         if (!P2.rebar) continue;
@@ -14759,7 +14822,7 @@
 
   // src/sim/tape.js
   var TAPE_VERSION = 1;
-  var SIM_BUILD = 8;
+  var SIM_BUILD = 9;
   var SKIP = /* @__PURE__ */ new Set(["c4preview", "pick", "tips", "time", "view", "note"]);
   var r4 = (v2) => typeof v2 === "number" ? Math.round(v2 * 1e4) / 1e4 : Array.isArray(v2) ? v2.map(r4) : v2 && typeof v2 === "object" ? Object.fromEntries(Object.entries(v2).map(([k2, x2]) => [k2, r4(x2)])) : v2;
   var Recorder = class {

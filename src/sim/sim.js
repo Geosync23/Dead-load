@@ -168,7 +168,7 @@ export class Sim{
   steelBroke(e,how,p,c){const S=this.S,a=S.ba[e],b=S.bb[e],o=e*27,bar=this.bar.get(e);if(bar){this.bar.delete(e);this.emit({e:'steelTear',id:bar.id,i:0,p});return;}
     const j=this.joint(a,b);if(how==='cut'||how==='blast'||this.latent.length>1500){if(j)this.emit({e:'steelTear',id:j[0],i:j[1],p});return;}
     if(j)this.emit({e:'steelBend',id:j[0],i:j[1],p});const h=Math.max(S.g[o+20],S.g[o+21]),t=[0,1,2].map(k=>S.g[o+3+k]),v=[0,1,2].map(k=>S.g[o+6+k]),n=[0,1,2].map(k=>S.g[o+k]),A=S.A[e];
-    for(const s of[-.36,.36])this.latent.push({a,b,p:c.map((q,k)=>q+t[k]*s*S.g[o+20]+v[k]*s*S.g[o+21]),n,r:.05,cap:Math.min(6e6,S.ft[e]*A*.5),steel:j||[-1,0],h});}
+    this.latent.push({a,b,p:c.slice(),n,r:.05,cap:Math.min(1.1e7,S.ft[e]*A*.9),steel:j||[-1,0],h});}
   shatterPane(g,imp,v){if(!g.on)return;if(this.P.glass!==1&&(this.P.glass>1&&this.rnd()>1/this.P.glass))return;g.on=false;const s=this.S.isl[this.resolve(g.cid)]||0,r=this.slots[s]||this.slots[0];this.emit({e:'glass',id:g.id,p:this.toWorld(r===this.slots[0]?0:s,...g.m),v:v||r.v.slice(),imp});}
   resolve(i){let k=0;while(this.heir[i]>=0&&k++<60)i=this.heir[i];return i;}
   removeNode(i,flag){const S=this.S;for(const e of S.adj[i].slice())S.cut(e);S.alive[i]=0;this.uncollide(i);const r=this.slots[S.isl[i]];const k=r.nodes.indexOf(i);if(k>=0){r.nodes[k]=r.nodes[r.nodes.length-1];r.nodes.pop();}this.flag[i]=flag;this.chunkDirty=true;this.dirty.add(S.isl[i]);r.lists=null;}
@@ -466,6 +466,7 @@ export class Sim{
         if(F>cap){
           acc(rest,s,F,cap);acc(rest,os,F,cap);
           const load=this.awake/this.q.awake,busy=load>1,multi=S.adj[N].length>0;if(s&&multi&&o.kind!=='ball'&&r.nodes.length<(load>1?30:load>.7?9:4))continue;
+          if(multi&&this.isSteel(N)){let w=-1,wd=-1;for(const e of S.adj[N].slice()){const own=S.kind[e]>1;S.dmg[e]=Math.min(1,S.dmg[e]+(own?.1/this.P.steelTough:.4)*Math.min(3,F/cap)*(.6+.8*this.rnd()));if(S.dmg[e]>=1){if(!own)this.breakBond(e,'hit');else if(S.dmg[e]+S.util[e]>wd){wd=S.dmg[e]+S.util[e];w=e;}}}if(w>=0)this.breakBond(w,'hit');continue;}
           if(multi)this.knock(N,'hit');else if(busy)continue;
           const hard=F/cap;const vS=o.kind==='ball'?o.v.map(x=>x*.45):s===0?o.v.map(x=>x*.35):r.v.map(x=>x*.6);
           if(hard>1.6&&S.vol[N]>.03&&!busy){const pt=this.toChunk(N,o.kind==='ball'?o.t:p);const res=this.shatter(N,Math.min(3+(hard*.5|0),this.q.shat+1),pt,{lose:Math.min(.38,.08+hard*.03)});if(res&&!s)for(const q of res)this.impulses.push({i:q.id,v:vS.map(x=>x*this.rand(.6,1.2)+this.rand(-.8,.8))});}
@@ -489,9 +490,9 @@ export class Sim{
   }
   /** Sustained overload wears bonds down; softened bonds shed load to their neighbours, which then start to creep themselves. */
   damage(list,dt,creepK){
-    const S=this.S;let worst=0,wi=-1,top=0,nt=0,over=0,cand=null;const P=this.P,at=P.creepAt,span=at===.72?.28:Math.max(.02,1-at),soft=P.soft,crp=P.creep*(this.weak?1.8:1);
+    const S=this.S;let worst=0,wi=-1,top=0,nt=0,over=0,cand=null,steelCand=null;const P=this.P,at=P.creepAt,span=at===.72?.28:Math.max(.02,1-at),soft=P.soft,crp=P.creep*(this.weak?1.8:1);
     for(let k=0;k<list.length;k++){const e=list[k];if(!S.on[e])continue;const dm=S.dmg[e];let u=S.utilOf(e)/(1-(S.kind[e]>1?.12:.45)*dm);const us=S.util[e]+=(u-S.util[e])*(creepK===1?.12:.6);
-      if(S.kind[e]>1){if(us>.55)this.yields(e,u,us,dt,creepK);if(us>.3){top+=us*us*us;nt+=us*us;}if(us>worst&&us>at){worst=us;wi=e;}continue;}
+      if(S.kind[e]>1){if(us>.55){const y=this.yields(e,u,us,dt,creepK);if(y)(steelCand||(steelCand=[])).push([y,e]);}if(us>.3){top+=us*us*us;nt+=us*us;}if(us>worst&&us>at){worst=us;wi=e;}continue;}
       if(us>at){const x=(us-at)/span;let rate=.12*Math.pow(x,2.2)*this.rate[e]*creepK*crp;if(rate>14)rate=14;if(creepK>1)rate/=this.tough*1.6*this.P.whole;const nd=dm+rate*dt;if(creepK>1&&nd>=1){(cand||(cand=[])).push([us,e]);S.dmg[e]=Math.min(.97,dm+.03);continue;}S.dmg[e]=nd;over++;
         const key=this.rate[e]>.3;if(key&&us>worst){worst=us;wi=e;}
         if(nd>=1){this.breakBond(e,'stress');continue;}
@@ -501,6 +502,7 @@ export class Sim{
       if(us>.3){top+=us*us*us;nt+=us*us;}
     }
     // brittle fracture localises: only the worst cracks open this step, which relieves the rest
+    if(steelCand){steelCand.sort((a,b)=>b[0]-a[0]);const mx=1+list.length*.0012;for(let k=0;k<steelCand.length&&k<mx;k++)this.breakBond(steelCand[k][1],'stress');}
     if(cand){cand.sort((a,b)=>b[0]-a[0]);const mx=(2+list.length*.005)/(1+.35*(this.tough-1))/this.P.whole;for(let k=0;k<cand.length&&k<mx;k++)this.breakBond(cand[k][1],'stress');}
     if(creepK===1){const st=nt?top/nt:0;this.strain+=(Math.min(1,Math.max(st,(worst-.35)*.9))-this.strain)*.05;this.over=over;
       if(wi>=0&&this.rnd()<Math.min(.14,.012+over*.0009)){const o=wi*27;this.emit({e:'creak',p:[S.g[o+24],S.g[o+25],S.g[o+26]],f:Math.min(1,.2+(worst-.72)*.9+over*.004)});if(this.rnd()<.5)this.emit({e:'dust',p:[S.g[o+24],S.g[o+25],S.g[o+26]],s:.08,v:[0,-.6,0]});}}
@@ -508,7 +510,7 @@ export class Sim{
   /** Steel does not crack. Past its strength it keeps carrying that much and stretches, so load moves on to its neighbours; only after a lot of
    *  stretching does the section fold into a hinge, and that one tears later still (see stepLinks). */
   yields(e,u,us,dt,creepK){const S=this.S,tough=this.P.steelTough;
-    if(creepK>1){if(us>1){S.dmg[e]+=Math.min(4,us-1)*dt*1.8/tough;if(S.dmg[e]>=1){this.breakBond(e,'stress');}}return;}
+    if(creepK>1){if(us>1){S.dmg[e]+=Math.min(4,us-1)*dt*1.8/tough;if(S.dmg[e]>=1){S.dmg[e]=.97;return us;}}return 0;}
     if(us<=1.02)return;const bar=S.kind[e]===3,mu=us/S.sf[e];S.dmg[e]=Math.min(1,S.dmg[e]+Math.min(1.2,us-1)*dt*(bar?1.6:.55)/tough);
     const a=S.ba[e],b=S.bb[e];this.ndmg[a]=Math.max(this.ndmg[a],Math.min(.6,S.dmg[e]*.6));this.ndmg[b]=Math.max(this.ndmg[b],Math.min(.6,S.dmg[e]*.6));
     const j=!bar&&S.dmg[e]>.25&&!this.bent.has(e)?this.joint(a,b):null;if(j){this.bent.add(e);const o=e*27;this.emit({e:'steelBend',id:j[0],i:j[1],p:[S.g[o+24],S.g[o+25],S.g[o+26]]});}
@@ -530,8 +532,8 @@ export class Sim{
   }
   // -- reinforcing bars between separated chunks: capped (yielding) force, plastic stretch, then rupture
   newLinks(){const S=this.S;if(!this.latent.length)return;const keep=[];for(const l of this.latent){const a=this.resolve(l.a),b=this.resolve(l.b);if(!S.alive[a]||!S.alive[b])continue;if(S.isl[a]===S.isl[b]){if(keep.length<900)keep.push(l);continue;}
-      if(this.links.length>520){this.snapped(this.links.shift());}
-      const id=this.linkId++,P=this.P;if(l.steel){this.links.push({id,a,b,p:l.p,L:.03,max:this.rand(.7,1.5)*P.steelTough,cap:l.cap*P.steelYield,bk:.16*P.steelBend,age:0,steel:l.steel});continue;}if(!P.rebar)continue;const foot=!S.isl[a]||!S.isl[b];this.links.push({id,a,b,p:l.p,L:.03,max:this.rand(.55,1.5)*P.rebarLen,cap:l.cap*P.rebar*(foot?P.hinge:1),bk:.09*P.rebarBend,age:0});this.emit({e:'rebar',id,ca:a,pa:l.p,da:l.n,cb:b,pb:l.p,db:l.n.map(x=>-x),r:l.r});}
+      if(this.links.length>(this.coarse?950:520)){const k=this.links.findIndex(q=>!q.steel);this.snapped(k>=0?this.links.splice(k,1)[0]:this.links.shift());}
+      const id=this.linkId++,P=this.P;if(l.steel){this.links.push({id,a,b,p:l.p,L:.03,max:this.rand(.7,1.5)*P.steelTough,cap:l.cap*P.steelYield,bk:.3*P.steelBend,age:0,steel:l.steel});continue;}if(!P.rebar)continue;const foot=!S.isl[a]||!S.isl[b];this.links.push({id,a,b,p:l.p,L:.03,max:this.rand(.55,1.5)*P.rebarLen,cap:l.cap*P.rebar*(foot?P.hinge:1),bk:.09*P.rebarBend,age:0});this.emit({e:'rebar',id,ca:a,pa:l.p,da:l.n,cb:b,pb:l.p,db:l.n.map(x=>-x),r:l.r});}
     this.latent=keep;}
   stepLinks(){const S=this.S,out=[],pa=[0,0,0],pb=[0,0,0],cnt=this.lc||(this.lc=new Uint16Array(MAX_SLOTS));cnt.fill(0);
     for(const l of this.links){cnt[S.isl[this.resolve(l.a)]]++;cnt[S.isl[this.resolve(l.b)]]++;}

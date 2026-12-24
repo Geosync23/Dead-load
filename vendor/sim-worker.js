@@ -12560,6 +12560,7 @@
         if (!this.paneBy.has(p3.cid)) this.paneBy.set(p3.cid, []);
         this.paneBy.get(p3.cid).push(p3);
       }
+      this.glaze();
       w2.step(this.eq);
       this.eq.clear();
       B2.props = B2.props.filter((p3) => this.placeProp(p3));
@@ -12984,7 +12985,7 @@
           this.latent.push({ a: a2, b: b2, p: q2, n: n2, r: wide ? 0.013 : 0.017, cap: (wide ? 7e4 : 13e4) * (how === "blast" ? 0.4 : 1) });
         }
       }
-      for (const i2 of [a2, b2]) for (const g2 of this.paneBy.get(i2) || []) if (g2.on && this.rnd() < (how === "stress" ? 0.3 : 0.6)) this.shatterPane(g2, 0.4);
+      for (const i2 of [a2, b2]) for (const g2 of this.paneBy.get(i2) || []) if (g2.on && this.rnd() < (how === "stress" ? 0.05 : 0.6)) this.shatterPane(g2, 0.4);
     }
     /** a steel section gives way: when merely overloaded its flanges hold on as a stiff hinge; cut or blown through, it is gone */
     steelBroke(e2, how, p3, c2) {
@@ -13003,9 +13004,9 @@
       const h2 = Math.max(S2.g[o2 + 20], S2.g[o2 + 21]), t2 = [0, 1, 2].map((k2) => S2.g[o2 + 3 + k2]), v2 = [0, 1, 2].map((k2) => S2.g[o2 + 6 + k2]), n2 = [0, 1, 2].map((k2) => S2.g[o2 + k2]), A2 = S2.A[e2];
       this.latent.push({ a: a2, b: b2, p: c2.slice(), n: n2, r: 0.05, cap: Math.min(11e6, S2.ft[e2] * A2 * 0.9), steel: j2 || [-1, 0], h: h2 });
     }
-    shatterPane(g2, imp, v2) {
+    shatterPane(g2, imp, v2, sure) {
       if (!g2.on) return;
-      if (this.P.glass !== 1 && (this.P.glass > 1 && this.rnd() > 1 / this.P.glass)) return;
+      if (!sure && this.P.glass !== 1 && (this.P.glass > 1 && this.rnd() > 1 / this.P.glass)) return;
       g2.on = false;
       const s2 = this.S.isl[this.resolve(g2.cid)] || 0, r2 = this.slots[s2] || this.slots[0];
       this.emit({ e: "glass", id: g2.id, p: this.toWorld(r2 === this.slots[0] ? 0 : s2, ...g2.m), v: v2 || r2.v.slice(), imp });
@@ -14566,6 +14567,53 @@
       this.bodies = nb;
       this.moving = mv;
     }
+    /** Which pieces of the building hold the four corners of each pane, and how much the pane can take. */
+    glaze() {
+      const S2 = this.S, G4 = /* @__PURE__ */ new Map(), z2 = 2.4, key = (x2, y2, w2) => (x2 + 200) * 1e6 + (y2 + 20) * 1e3 + w2 + 200;
+      for (let i2 = 1; i2 < S2.n; i2++) {
+        const e2 = this.els[this.eid[i2]];
+        if (!e2 || e2.infill || e2.type === "parapet") continue;
+        const k2 = key(Math.floor(S2.c[i2 * 3] / z2), Math.floor(S2.c[i2 * 3 + 1] / z2), Math.floor(S2.c[i2 * 3 + 2] / z2));
+        let l2 = G4.get(k2);
+        if (!l2) G4.set(k2, l2 = []);
+        l2.push(i2);
+      }
+      this.panes.forEach((g2, q2) => {
+        g2.at = [];
+        for (let a2 = 0; a2 < 4; a2++) {
+          const x2 = g2.c[a2 * 3], y2 = g2.c[a2 * 3 + 1], w2 = g2.c[a2 * 3 + 2], X2 = Math.floor(x2 / z2), Y2 = Math.floor(y2 / z2), Z2 = Math.floor(w2 / z2);
+          let b2 = 0, bd = 5;
+          for (let i2 = -1; i2 < 2; i2++) for (let j2 = -1; j2 < 2; j2++) for (let k2 = -1; k2 < 2; k2++) for (const n2 of G4.get(key(X2 + i2, Y2 + j2, Z2 + k2)) || []) {
+            const d2 = Math.hypot(S2.c[n2 * 3] - x2, (S2.c[n2 * 3 + 1] - y2) * 1.3, S2.c[n2 * 3 + 2] - w2);
+            if (d2 < bd) {
+              bd = d2;
+              b2 = n2;
+            }
+          }
+          g2.at.push(b2);
+        }
+        const h2 = Math.abs(Math.sin((q2 + 1) * 12.9898 + g2.m[1] * 7.13) * 43758.5453) % 1;
+        g2.lim = 0.012 + 0.012 * h2 + 0.075 * h2 * h2;
+      });
+    }
+    // most panes are sound, a few are always on edge
+    /** Glass does not mind moving, it minds its opening going out of square. Each pane has its own limit, so the weak ones warn first and a building that
+     *  settles keeps the rest. */
+    rack() {
+      const S2 = this.S, v2 = this.vis, k2 = this.P.glass * (5 / Math.max(0.5, this.P.sag));
+      for (const g2 of this.panes) {
+        if (!g2.on || S2.isl[this.resolve(g2.cid)]) continue;
+        const t2 = g2.at;
+        let r2 = 0;
+        for (let a2 = 0; a2 < 3; a2++) for (let b2 = a2 + 1; b2 < 4; b2++) {
+          const i2 = t2[a2] * 3, j2 = t2[b2] * 3;
+          if (!i2 || !j2 || i2 === j2 || !S2.alive[t2[a2]] || !S2.alive[t2[b2]] || S2.isl[t2[a2]] || S2.isl[t2[b2]]) continue;
+          const d2 = Math.hypot(v2[i2] - v2[j2], v2[i2 + 1] - v2[j2 + 1], v2[i2 + 2] - v2[j2 + 2]) / Math.max(1.2, Math.hypot(S2.c[i2] - S2.c[j2], S2.c[i2 + 1] - S2.c[j2 + 1], S2.c[i2 + 2] - S2.c[j2 + 2]));
+          if (d2 > r2) r2 = d2;
+        }
+        if (r2 > g2.lim * k2) this.shatterPane(g2, 0.25, void 0, true);
+      }
+    }
     ballGlass() {
       for (const b2 of this.balls) {
         const r2 = this.slots[b2.slot];
@@ -14652,16 +14700,8 @@
         out[o2 + 6] = this.vis[k2 + 2];
         if (this.scorch[j2] > 1) this.scorch[j2] = Math.max(1, this.scorch[j2] - 0.03);
         out[o2 + 7] = this.scorch[j2];
-        if (!s2 && f3 === 1) {
-          const l2 = Math.hypot(this.vis[k2], this.vis[k2 + 1], this.vis[k2 + 2]);
-          if (l2 > 0.09) {
-            const ps = this.paneBy.get(i2);
-            if (ps) {
-              for (const g2 of ps) if (g2.on && this.rnd() < (l2 - 0.07) * 1.2) this.shatterPane(g2, 0.25);
-            }
-          }
-        }
       }
+      this.rack();
       this.dutil.fill(0, 0, S2.n);
       return out;
     }
@@ -14822,7 +14862,7 @@
 
   // src/sim/tape.js
   var TAPE_VERSION = 1;
-  var SIM_BUILD = 9;
+  var SIM_BUILD = 10;
   var SKIP = /* @__PURE__ */ new Set(["c4preview", "pick", "tips", "time", "view", "note"]);
   var r4 = (v2) => typeof v2 === "number" ? Math.round(v2 * 1e4) / 1e4 : Array.isArray(v2) ? v2.map(r4) : v2 && typeof v2 === "object" ? Object.fromEntries(Object.entries(v2).map(([k2, x2]) => [k2, r4(x2)])) : v2;
   var Recorder = class {

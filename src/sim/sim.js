@@ -45,7 +45,7 @@ export class Sim{
     this.calibrate();
     this.mass0=0;for(let i=1;i<S.n;i++)if(!this.nbOf(i))this.mass0+=S.m[i];
     // panes
-    this.panes=B.panes.map(p=>({...p,on:true,m:[0,1,2].map(k=>(p.c[k]+p.c[3+k]+p.c[6+k]+p.c[9+k])/4)}));this.paneBy=new Map();for(const p of this.panes){if(!this.paneBy.has(p.cid))this.paneBy.set(p.cid,[]);this.paneBy.get(p.cid).push(p);}
+    this.panes=B.panes.map(p=>({...p,on:true,m:[0,1,2].map(k=>(p.c[k]+p.c[3+k]+p.c[6+k]+p.c[9+k])/4)}));this.paneBy=new Map();for(const p of this.panes){if(!this.paneBy.has(p.cid))this.paneBy.set(p.cid,[]);this.paneBy.get(p.cid).push(p);}this.glaze();
     // props
     w.step(this.eq);this.eq.clear();B.props=B.props.filter(p=>this.placeProp(p));if(B.hood)for(const t of THINGS){const s=this.addThing(t);if(s>0)B.hood.things.push({id:t.id,slot:s});}
     this.links=[];this.latent=[];this.bent=new Set();this.torn=new Set();this.linkId=1;this.c4=[];this.c4Id=1;this.balls=[];this.ballId=1;this.wreck=null;this.boomQ=[];
@@ -162,14 +162,14 @@ export class Sim{
       for(let i=0;i<nb;i++){const x=(wide?(i-(nb-1)/2)*.5+this.rand(-.15,.15):(i&1?.34:-.34))*w,y=(wide?this.rand(-.2,.2):(((i>>1)^i)&1?.34:-.34))*h,q=[0,1,2].map(k=>c[k]+t[k]*x+v[k]*y);
         this.latent.push({a,b,p:q,n,r:wide?.013:.017,cap:(wide?7e4:1.3e5)*(how==='blast'?.4:1)});}
     }
-    for(const i of[a,b])for(const g of this.paneBy.get(i)||[])if(g.on&&this.rnd()<(how==='stress'?.3:.6))this.shatterPane(g,.4);
+    for(const i of[a,b])for(const g of this.paneBy.get(i)||[])if(g.on&&this.rnd()<(how==='stress'?.05:.6))this.shatterPane(g,.4);
   }
   /** a steel section gives way: when merely overloaded its flanges hold on as a stiff hinge; cut or blown through, it is gone */
   steelBroke(e,how,p,c){const S=this.S,a=S.ba[e],b=S.bb[e],o=e*27,bar=this.bar.get(e);if(bar){this.bar.delete(e);this.emit({e:'steelTear',id:bar.id,i:0,p});return;}
     const j=this.joint(a,b);if(how==='cut'||how==='blast'||this.latent.length>1500){if(j)this.emit({e:'steelTear',id:j[0],i:j[1],p});return;}
     if(j)this.emit({e:'steelBend',id:j[0],i:j[1],p});const h=Math.max(S.g[o+20],S.g[o+21]),t=[0,1,2].map(k=>S.g[o+3+k]),v=[0,1,2].map(k=>S.g[o+6+k]),n=[0,1,2].map(k=>S.g[o+k]),A=S.A[e];
     this.latent.push({a,b,p:c.slice(),n,r:.05,cap:Math.min(1.1e7,S.ft[e]*A*.9),steel:j||[-1,0],h});}
-  shatterPane(g,imp,v){if(!g.on)return;if(this.P.glass!==1&&(this.P.glass>1&&this.rnd()>1/this.P.glass))return;g.on=false;const s=this.S.isl[this.resolve(g.cid)]||0,r=this.slots[s]||this.slots[0];this.emit({e:'glass',id:g.id,p:this.toWorld(r===this.slots[0]?0:s,...g.m),v:v||r.v.slice(),imp});}
+  shatterPane(g,imp,v,sure){if(!g.on)return;if(!sure&&this.P.glass!==1&&(this.P.glass>1&&this.rnd()>1/this.P.glass))return;g.on=false;const s=this.S.isl[this.resolve(g.cid)]||0,r=this.slots[s]||this.slots[0];this.emit({e:'glass',id:g.id,p:this.toWorld(r===this.slots[0]?0:s,...g.m),v:v||r.v.slice(),imp});}
   resolve(i){let k=0;while(this.heir[i]>=0&&k++<60)i=this.heir[i];return i;}
   removeNode(i,flag){const S=this.S;for(const e of S.adj[i].slice())S.cut(e);S.alive[i]=0;this.uncollide(i);const r=this.slots[S.isl[i]];const k=r.nodes.indexOf(i);if(k>=0){r.nodes[k]=r.nodes[r.nodes.length-1];r.nodes.pop();}this.flag[i]=flag;this.chunkDirty=true;this.dirty.add(S.isl[i]);r.lists=null;}
   /** Replace chunk i with convex pieces (rest space). opts.free(k) -> piece starts unbonded, opts.lose = fraction pulverised. Returns new ids. */
@@ -574,6 +574,15 @@ export class Sim{
     }
     this.awake=aw;this.bodies=nb;this.moving=mv;
   }
+  /** Which pieces of the building hold the four corners of each pane, and how much the pane can take. */
+  glaze(){const S=this.S,G=new Map(),z=2.4,key=(x,y,w)=>(x+200)*1e6+(y+20)*1e3+w+200;for(let i=1;i<S.n;i++){const e=this.els[this.eid[i]];if(!e||e.infill||e.type==='parapet')continue;const k=key(Math.floor(S.c[i*3]/z),Math.floor(S.c[i*3+1]/z),Math.floor(S.c[i*3+2]/z));let l=G.get(k);if(!l)G.set(k,l=[]);l.push(i);}
+    this.panes.forEach((g,q)=>{g.at=[];for(let a=0;a<4;a++){const x=g.c[a*3],y=g.c[a*3+1],w=g.c[a*3+2],X=Math.floor(x/z),Y=Math.floor(y/z),Z=Math.floor(w/z);let b=0,bd=5;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++)for(let k=-1;k<2;k++)for(const n of G.get(key(X+i,Y+j,Z+k))||[]){const d=Math.hypot(S.c[n*3]-x,(S.c[n*3+1]-y)*1.3,S.c[n*3+2]-w);if(d<bd){bd=d;b=n;}}g.at.push(b);}
+      const h=Math.abs(Math.sin((q+1)*12.9898+g.m[1]*7.13)*43758.5453)%1;g.lim=.012+.012*h+.075*h*h;});} // most panes are sound, a few are always on edge
+  /** Glass does not mind moving, it minds its opening going out of square. Each pane has its own limit, so the weak ones warn first and a building that
+   *  settles keeps the rest. */
+  rack(){const S=this.S,v=this.vis,k=this.P.glass*(5/Math.max(.5,this.P.sag));for(const g of this.panes){if(!g.on||S.isl[this.resolve(g.cid)])continue;const t=g.at;let r=0;
+      for(let a=0;a<3;a++)for(let b=a+1;b<4;b++){const i=t[a]*3,j=t[b]*3;if(!i||!j||i===j||!S.alive[t[a]]||!S.alive[t[b]]||S.isl[t[a]]||S.isl[t[b]])continue;const d=Math.hypot(v[i]-v[j],v[i+1]-v[j+1],v[i+2]-v[j+2])/Math.max(1.2,Math.hypot(S.c[i]-S.c[j],S.c[i+1]-S.c[j+1],S.c[i+2]-S.c[j+2]));if(d>r)r=d;}
+      if(r>g.lim*k)this.shatterPane(g,.25,undefined,true);}}
   ballGlass(){for(const b of this.balls){const r=this.slots[b.slot];if(!r||r.asleep)continue;const v=r.v,sp=Math.hypot(...v);if(sp<.6)continue;
       for(const g of this.panes){if(!g.on)continue;const s=S0(this,g);if(!this.slots[s]){g.on=false;continue;}const p=s?this.toRest(s,r.t):r.t,x=p[0]-g.m[0],y=p[1]-g.m[1],z=p[2]-g.m[2];if(Math.abs(x)+Math.abs(y)+Math.abs(z)>9)continue;if(Math.abs(x*g.n[0]+y*g.n[1]+z*g.n[2])<b.r+sp*DT*.8&&this.inPane(g,p,b.r*.8))this.shatterPane(g,Math.min(1,.4+sp/40),v.map(k=>k*.5));}}}
   nodeUtil(first){const S=this.S,nu=this.nutil;nu.fill(0,0,S.n);for(const e of this.sb){if(!S.on[e])continue;const u=S.util[e],a=S.ba[e],b=S.bb[e];if(u>nu[a])nu[a]=u;if(u>nu[b])nu[b]=u;}nu[0]=0;if(first)this.vutil.set(nu.subarray(0,S.n));}
@@ -585,9 +594,8 @@ export class Sim{
       if(s)this.vutil[i]=Math.max(this.vutil[i]*cool,Math.min(1.6,this.dutil[j]));else this.vutil[i]+=(this.nutil[j]-this.vutil[i])*.3;const k=i*3,uu=S.u;
       for(let d=0;d<3;d++){if(s)break;let t=(uu[j*6+d]-this.u0[j*3+d])*VIS;t=Math.max(-lim,Math.min(lim,t));const w=this.vis[k+d];this.vis[k+d]=w+(t-w)*.22;} // frozen for good once it breaks away
       out[o]=s;out[o+1]=this.vutil[i];out[o+2]=this.ndmg[j];out[o+3]=f;out[o+4]=this.vis[k];out[o+5]=this.vis[k+1];out[o+6]=this.vis[k+2];if(this.scorch[j]>1)this.scorch[j]=Math.max(1,this.scorch[j]-.03);out[o+7]=this.scorch[j];
-      if(!s&&f===1){const l=Math.hypot(this.vis[k],this.vis[k+1],this.vis[k+2]);if(l>.09){const ps=this.paneBy.get(i);if(ps)for(const g of ps)if(g.on&&this.rnd()<(l-.07)*1.2)this.shatterPane(g,.25);}}
     }
-    this.dutil.fill(0,0,S.n);return out;
+    this.rack();this.dutil.fill(0,0,S.n);return out;
   }
   frame(){
     const n=this.slotHi,b=new Float32Array(n*8);b[3]=1;b[7]=1;

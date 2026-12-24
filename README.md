@@ -1,8 +1,13 @@
 # Dead Load
 
-A demolition physics toy that runs in the browser. Pick a concrete building, take out its supports, and watch the load move until something gives.
+A demolition physics toy that runs in the browser. Pick a building, take out its supports, and watch the load move until something gives.
 
-The load on every bond in the structure is solved live. Damage builds up under sustained stress, so a weakened building can creak for a while before it falls. Rubble, furniture and rebar stay where they land.
+The load on every joint of the structure is solved live. Damage builds up under sustained stress, so a weakened building can creak for a while before it falls. Rubble, furniture, rebar and bent steel stay where they land.
+
+- 21 buildings, from a corner house to an 88 m steel tower; most of them in three materials
+- Sledgehammer, C4 with patterns and timed groups, wrecking ball, cannon, cutter, thermal lance, winch, drop weight, earthquake, and a giant bucket of water
+- A neighbourhood that can be destroyed as well
+- Load view, exact replays, save slots, and a physics lab with 53 dials
 
 ## Run it
 
@@ -11,21 +16,23 @@ npm install      # only needed to rebuild the simulation worker
 npm start        # http://localhost:8080
 ```
 
-There is no build step for the page itself. After changing anything in `src/sim`, run `npm run worker` to rebuild `vendor/sim-worker.js`.
+There is no build step for the page itself. After changing anything in `src/sim` or `src/shared`, run `npm run worker` to rebuild `vendor/sim-worker.js`.
 
-## Layout
+## Documentation
 
-| Path | What it holds |
+| | |
 | --- | --- |
-| `src/sim` | Structural solver, fracture, rigid bodies (Rapier), tools, buildings. Runs in a Web Worker |
-| `src/render` | three.js renderer, city, materials, camera, rebar strands |
-| `src/fx`, `src/audio` | Dust, glass, sparks and synthesised sound |
-| `src/ui` | HUD, touch input, C4 planning |
-| `src/main.js` | Connects simulation, renderer and UI |
-| `docs` | Internal interfaces between those parts |
-| `test` | Node and Playwright checks, for example `node test/fuzz.mjs gate med` |
+| [Handoff](docs/HANDOFF.md) | Current state, open questions, change log |
+| [Design](docs/DESIGN.md) | Goals, decisions and their reasons, game mode ideas |
+| [Architecture](docs/ARCHITECTURE.md) | Threads, data layouts, messages and commands |
+| [Simulation](docs/SIMULATION.md) | Load solver, damage, steel, rubble, water, repeatability |
+| [Renderer and interface](docs/RENDER-UI.md) | Graphics, effects, sound, HUD, gestures |
+| [Buildings](docs/BUILDINGS.md) | The list, materials, how to add one |
+| [Physics dials](docs/PHYSICS-DIALS.md) | Every tunable value |
+| [Testing](docs/TESTING.md) | Checks and how to read them |
+| [Publishing](docs/PUBLISHING.md) | Play link, hosting limits, Android plans |
 
-The browser checks expect Playwright with Chromium to be installed.
+[CLAUDE.md](CLAUDE.md) is the short working guide for AI coding sessions.
 
 ## Third party
 

@@ -1,3 +1,5 @@
+> Superseded by the documents one level up. Kept as background: these were the interface agreements while the first six versions were built. "CONTRACT.md" is architecture.md here.
+
 # Dead Load v3 - additions (same ownership and rules as architecture.md / architecture-v2.md)
 Feedback on v2: keep the finish an even colour (done in chunkMaterial: do not reintroduce tint from damage, util, loose or soot).
 New: a giant, oversized bucket appears on one tap, tips over and releases a wave. Leftover water fills the gaps in the building and rubble; its volume is conserved.

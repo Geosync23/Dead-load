@@ -1,3 +1,5 @@
+> Superseded by the documents one level up. Kept as background: these were the interface agreements while the first six versions were built. "CONTRACT.md" is architecture.md here.
+
 # Dead Load v4 - replays and save states (UI against src/session.js and src/platform.js)
 A replay/state file ("tape") is JSON: building, seed, quality and the list of actions with their exact step. The sim is exactly repeatable. Files are a few KB, extension `.deadload`.
 

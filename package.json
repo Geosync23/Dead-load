@@ -1,12 +1,13 @@
 {
  "type": "module",
- "name": "demolition",
+ "name": "dead-load",
  "version": "1.0.0",
- "description": "",
- "main": "index.js",
+ "description": "Browser demolition game with a live structural load simulation",
  "scripts": {
   "worker": "esbuild src/sim/worker.js --bundle --format=iife --outfile=vendor/sim-worker.js",
-  "start": "node serve.mjs 8080"
+  "start": "node serve.mjs 8080",
+  "docs": "node scripts/docs-dials.mjs",
+  "check": "bash test/check.sh"
  },
  "keywords": [],
  "author": "",
@@ -16,5 +17,6 @@
   "@dimforge/rapier3d-simd-compat": "^0.21.0",
   "esbuild": "^0.28.2",
   "three": "^0.188.0"
- }
+ },
+ "private": true
 }

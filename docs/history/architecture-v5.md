@@ -1,3 +1,5 @@
+> Superseded by the documents one level up. Kept as background: these were the interface agreements while the first six versions were built. "CONTRACT.md" is architecture.md here.
+
 # Dead Load v5 - destructible neighbourhood, five new buildings
 ## Idea
 Everything that touches the construction block can be destroyed: the houses across the back streets, filling station, diner/shop, stalls, and loose things in the streets

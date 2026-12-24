@@ -1,3 +1,5 @@
+> Superseded by the documents one level up. Kept as background: these were the interface agreements while the first six versions were built. "CONTRACT.md" is architecture.md here.
+
 # Dead Load v2 - additions to CONTRACT.md (same ownership, same rules). Previous behaviour stays unless changed here.
 Dev note: other people are editing at the same time. Never leave a file broken for more than a moment.
 

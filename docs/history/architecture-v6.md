@@ -1,3 +1,5 @@
+> Superseded by the documents one level up. Kept as background: these were the interface agreements while the first six versions were built. "CONTRACT.md" is architecture.md here.
+
 # Dead Load v6 - physics lab, materials (default / concrete / steel), steel that bends, new steel buildings
 ## Physics lab
  src/shared/physics.js (LEAD): PARAMS, GROUPS, PRESETS, DEFAULTS, cleanPhysics. Sim reads them live. Commands: {c:'phys',set:{id:value,...}} (merges; live ones act at once, others at the next build),

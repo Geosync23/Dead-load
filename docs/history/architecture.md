@@ -1,3 +1,5 @@
+> Superseded by the documents one level up. Kept as background: these were the interface agreements while the first six versions were built. "CONTRACT.md" is architecture.md here.
+
 # DEMOLITION PROTOTYPE - module contract
 In-browser 3D building-demolition physics toy. Target: high-end Android phone, touch first, also desktop mouse. Portrait AND landscape.
 Plain ES modules, no bundler, no TypeScript. `three` (r188) resolves through an importmap in index.html to ./vendor/three.module.js.

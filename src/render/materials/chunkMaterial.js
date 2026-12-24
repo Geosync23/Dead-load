@@ -115,7 +115,12 @@ const fragSurface = /* glsl */`
   } else if(m == 7){ col = vec3(0.055,0.062,0.068)*(0.9+0.3*nS.g); ro = 0.42; me = 0.55; }
   else if(m == 8){ col = mix(vec3(0.115,0.135,0.14), vec3(0.36,0.19,0.10), smoothstep(0.62,0.80,nS.r)*0.5); ro = 0.5; me = 0.4; }
   else if(m == 9){ vec4 g = texture2D(uNoise, vec2(uv.x*2.4, uv.y*0.16)); col = mix(vec3(0.30,0.155,0.075), vec3(0.50,0.29,0.15), g.g)*(0.8+0.3*g.b); ro = 0.55; }
-  else {                                          // SIGN / awning canvas
+  else if(m == 12){                               // STEEL: cut pieces, plates and shells, same paint as the profiles in steelMaterial.js
+    col = uSteel*(0.84+0.26*nL.r)*(0.93+0.14*nS.g); float ru = smoothstep(0.66,0.80, nL.b*0.55+nS.r*0.45); col = mix(col, vec3(0.20,0.075,0.030)*(0.7+0.6*nS.g), ru*0.5);
+    vec2 e = vec2(abs(fract(uv.x/1.5)-0.5)*1.5, abs(fract(uv.y/1.5)-0.5)*1.5); float px = fwidth(uv.x)+fwidth(uv.y), fr = 1.0-smoothstep(0.012,0.035,px);
+    col *= 1.0-0.4*(1.0-smoothstep(0.006,0.012+px,0.75-max(e.x,e.y)))*fr; vec2 rv = (fract(uv/0.15)-0.5)*0.15; float r = length(rv), on = step(0.60,max(e.x,e.y))*step(max(e.x,e.y),0.735)*(1.0-smoothstep(0.018,0.021+px,r))*fr;
+    col = mix(col, uSteel*0.8+0.07, on); bump = rv/0.018*on*0.8; ro = 0.55+0.2*ru; me = 0.15;
+  } else {                                          // SIGN / awning canvas
     float s = abs(rn.y) > 0.15 && abs(rn.y) < 0.97 ? smoothstep(-0.02,0.02, abs(fract(uv.x/0.9)-0.5)-0.25) : 0.0;
     col = mix(uAcc*1.15, vec3(0.88,0.84,0.76), s)*(0.9+0.15*nS.g); ro = 0.7;
   }
@@ -169,7 +174,7 @@ export function makeChunkMaterial(cut = false) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 }); if (cut) mat.defines = { ...mat.defines, DL_CUT: 1 };
   mat.customProgramCacheKey = () => 'dlchunk' + cut;
   mat.onBeforeCompile = s => {
-    Object.assign(s.uniforms, pick('uBodyTex', 'uChunkTex', 'uMetaTex', 'uNoise', 'uAgg', 'uCrack', 'uExt', 'uAcc', 'uInt', 'uClose', 'uPivot',
+    Object.assign(s.uniforms, pick('uBodyTex', 'uChunkTex', 'uMetaTex', 'uNoise', 'uAgg', 'uCrack', 'uExt', 'uAcc', 'uInt', 'uSteel', 'uClose', 'uPivot',
       'uFogCol', 'uFogSun', 'uFog', 'uLoad', 'uSunDir', 'uCityShadow', 'uCityShadowM', 'uScan', 'uPxScale', 'uSink'));
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
       ${CHUNK_VERT} uniform float uPxScale;
@@ -190,7 +195,7 @@ export function makeChunkMaterial(cut = false) {
       if(mod(aC.w, 2.0) > 0.5){ float nv = abs(dot(dlN, normalize(cameraPosition-dlP))), bkd = 0.04 + min(1.6*uPxScale*-mvPosition.z/max(nv,0.004), 4.0);
         vec4 bk = projectionMatrix*(mvPosition - vec4(0.0,0.0,bkd,0.0)); gl_Position.z = bk.z/bk.w*gl_Position.w; }`);
     s.fragmentShader = withCityShadow(s.fragmentShader).replace('#include <common>', `#include <common>
-      uniform sampler2D uNoise, uAgg, uCrack; uniform vec3 uExt, uAcc, uInt, uSunDir; 
+      uniform sampler2D uNoise, uAgg, uCrack; uniform vec3 uExt, uAcc, uInt, uSteel, uSunDir; 
       varying vec3 vRest; varying vec2 vUV; varying vec3 vDlW; flat varying vec4 vK; flat varying vec3 vSt; flat varying vec3 vRN; flat varying vec3 dlWN; flat varying vec3 vT; varying float vIn, vLoose; flat varying float vNb;
       float dlAO, dlRo, dlMe; vec2 dlBump; vec3 dlEm;
       ${UTIL}${FOG_PARS}${CITY_SHADOW}${CUT}${HEAT}`)

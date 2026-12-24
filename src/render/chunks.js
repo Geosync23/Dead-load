@@ -46,7 +46,7 @@ export function createChunks(scene) {
   ghost.renderOrder = 5;
   scene.add(mesh, solid, ghost);
 
-  let nv = 0, ni = 0, nc = 0, floors = [0], cols = [], hood = null; const asleep = new Uint8Array(HOOD.structures.length), hoodAlive = new Float32Array(MAX_CHUNKS);
+  let nv = 0, ni = 0, nc = 0, floors = [0], cols = [], hood = null, bars = new Set() /* pieces drawn by steel.js as real profiles */; const asleep = new Uint8Array(HOOD.structures.length), hoodAlive = new Float32Array(MAX_CHUNKS);
   /** which neighbour a piece belongs to, -1 for the target */
   const nbOf = (x, y, z) => { if (!hood || (Math.abs(x) < 30 && Math.abs(z) < 30)) return -1; for (let k = 0; k < asleep.length; k++) { const b = HOOD.structures[k].box; if (x > b[0] && x < b[3] && z > b[2] && z < b[5] && y < b[4] + 0.6) return k; } return -1; };
   /** sleeping neighbours are hidden behind their facade: the simulation's alive flag waits until they wake */
@@ -68,14 +68,14 @@ export function createChunks(scene) {
     for (let i = 0; i < n; i++) {
       const v = nv + i, c = g.cid[i], mt = g.mat[i];
       nrm.array[v * 4] = g.nrm[i * 3]; nrm.array[v * 4 + 1] = g.nrm[i * 3 + 1]; nrm.array[v * 4 + 2] = g.nrm[i * 3 + 2]; nrm.array[v * 4 + 3] = mt;
-      if (mt < 7 || mt === 11 || !struct[c]) {
-        if ((mt < 7 || mt === 11) && !struct[c]) { struct[c] = 1; lo.fill(1e9, c * 3, c * 3 + 3); hi.fill(-1e9, c * 3, c * 3 + 3); }
+      const st = mt < 7 || mt >= 11; if (st || !struct[c]) {
+        if (st && !struct[c]) { struct[c] = 1; lo.fill(1e9, c * 3, c * 3 + 3); hi.fill(-1e9, c * 3, c * 3 + 3); }
         for (let k = 0; k < 3; k++) { const p = g.pos[i * 3 + k]; if (p < lo[c * 3 + k]) lo[c * 3 + k] = p; if (p > hi[c * 3 + k]) hi[c * 3 + k] = p; }
       }
     }
     // classify chunks (0 slab/beam, 1 column, 2 wall, 3 misc) and find their storey, for shading and the x-ray flow
     const kind = new Uint8Array(last + 1), nb = new Int8Array(last + 1).fill(-1), core = new Int32Array(last + 1);   // core: exposed-concrete vertices minus finished ones
-    for (let i = 0; i < n; i++) { const m = g.mat[i]; if (m === 5) core[g.cid[i]]++; else if (m && (m < 7 || m === 11)) core[g.cid[i]]--; }
+    for (let i = 0; i < n; i++) { const m = g.mat[i]; if (m === 5 || m === 12) core[g.cid[i]]++; else if (m && (m < 7 || m === 11)) core[g.cid[i]]--; }
     for (let c = first; c <= last; c++) {
       if (lo[c * 3] > 1e8) continue;
       const w = hi[c * 3] - lo[c * 3], h = hi[c * 3 + 1] - lo[c * 3 + 1], d = hi[c * 3 + 2] - lo[c * 3 + 2];
@@ -125,11 +125,11 @@ export function createChunks(scene) {
     for (let c = first; c <= last; c++) if (hi[c * 3 + 1] - lo[c * 3 + 1] < 0.45 && Math.min(hi[c * 3] - lo[c * 3], hi[c * 3 + 2] - lo[c * 3 + 2]) > 0.45) nar[c] = 1;
     if (narrow) for (let c = first; c <= last && c < narrow.length; c++) nar[c] = narrow[c];
     for (let i = 0; i < n; i++) if (!nar[g.cid[i]]) cid.array[(nv + i) * 4 + 3] += 2;
-    const ix = index.array; for (let i = 0; i < m; i++) ix[ni + i] = g.idx[i] + nv;
-    pos.addUpdateRange(nv * 3, n * 3); nrm.addUpdateRange(nv * 4, n * 4); cid.addUpdateRange(nv * 4, n * 4); index.addUpdateRange(ni, m);
+    const ix = index.array; let mi = 0; for (let i = 0; i < m; i += 3) { const v = g.idx[i]; if ((g.mat[v] === 12 || g.mat[v] === 0) && bars.has(g.cid[v])) continue; ix[ni + mi++] = v + nv; ix[ni + mi++] = g.idx[i + 1] + nv; ix[ni + mi++] = g.idx[i + 2] + nv; }
+    pos.addUpdateRange(nv * 3, n * 3); nrm.addUpdateRange(nv * 4, n * 4); cid.addUpdateRange(nv * 4, n * 4); index.addUpdateRange(ni, mi);
     pos.needsUpdate = nrm.needsUpdate = cid.needsUpdate = index.needsUpdate = true;
     metaTex.clearUpdateRanges(); metaTex.needsUpdate = true;
-    nv += n; ni += m; nc = Math.max(nc, last + 1);
+    nv += n; ni += mi; nc = Math.max(nc, last + 1);
     geo.setDrawRange(0, ni);
   }
 
@@ -141,6 +141,7 @@ export function createChunks(scene) {
     wakeHood(k) { if (!asleep[k]) return; asleep[k] = 0; const s = hood.structures[k]; for (let c = s.first; c <= s.last; c++) chunks[c * 8 + 3] = hoodAlive[c]; chunkTex.clearUpdateRanges(); chunkTex.needsUpdate = true; },
     load(built) {
       nv = ni = nc = 0; hood = built.hood?.structures?.length === asleep.length ? built.hood : null; asleep.fill(hood ? 1 : 0);
+      bars = new Set((built.steel?.members || []).flatMap(q => q.kind === 'brace' || q.kind === 'plate' ? [] : q.cids));
       floors = built.floorsY?.length ? [...built.floorsY].sort((a, b) => a - b) : [0];
       const seen = new Set(); cols = [];
       for (const c of built.columns || []) { const k = c.p[0].toFixed(1) + ',' + c.p[2].toFixed(1); if (!seen.has(k)) { seen.add(k); cols.push([c.p[0], c.p[2]]); } }

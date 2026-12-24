@@ -8,7 +8,7 @@ import { withType } from '../fx/things.js';
 export function createAudio() {
   let ctx = null, master, dry, wet, muted = false, SR = 32000, view = null, scale = .6, hidden = false;
   const bank = {}, last = {}, voices = []; const MAXV = 30;
-  let rumble, rumbleE = 0, ambience, drone, cutter, whoosh, lance, quakeL, motor, lanceOn = 0, tense = 0, roar, surf, lap, dripT = 1, fire, fireT = 0, alarms = [], creakT = 1.2, birdT = 4, patter = 0, patterT = 0, strain = 0, prevBall = null, prevStand = 1;
+  let rumble, rumbleE = 0, ambience, drone, cutter, whoosh, lance, quakeL, motor, lanceOn = 0, tense = 0, roar, surf, lap, dripT = 1, fire, fireT = 0, metal = false, alarms = [], creakT = 1.2, birdT = 4, patter = 0, patterT = 0, strain = 0, prevBall = null, prevStand = 1;
 
   // ---- offline synthesis ------------------------------------------------------------------------
   const make = (sec, fn) => { const n = Math.floor(sec * SR), b = ctx.createBuffer(1, n, SR), d = b.getChannelData(0); fn(d, n); norm(d); return b; };
@@ -55,6 +55,12 @@ export function createAudio() {
     alarm: [2, k => make(6.5, d => { let p = 0, q = 0; for (let i = 0; i < d.length; i++) { const t = i / SR, u = (t % .74) / .74, f = k ? 620 + 520 * (1 - Math.abs(2 * ((t * 1.7) % 1) - 1)) : 415; p += f / SR; q += f * 1.26 / SR; const on = k ? 1 : u < .5 ? Math.min(1, u * 60, (.5 - u) * 60) : 0; d[i] = (Math.sign(Math.sin(TAU * p)) + Math.sign(Math.sin(TAU * q)) * .7) * on * Math.min(1, (6.5 - t) * 1.5); } lp(d, 2100); })],
     // a trunk going, then a crown of leaves hitting the street
     timber: [3, () => make(1.5, d => { const x = new Float32Array(d.length); for (let k = 0; k < 6; k++) noise(x, rr(.4, 1), .004, k * k * .012); for (let k = 0; k < 5; k++) reso(x, d, rr(300, 1500), rr(60, 160), .9); const n = new Float32Array(d.length); let y = 0; for (let i = 0; i < n.length; i++) { const t = i / SR, w = R() * 2 - 1; n[i] = (w - y) * .3 * Math.min(1, t * 6) * Math.exp(-t / .4) * (.4 + .6 * R()); y = w; } for (let i = 0; i < d.length; i++) d[i] += n[i]; })],
+    // a loaded beam giving way: long, low and wandering, with the ring of a big plate in it
+    moan: [5, k => make(rr(1.8, 3.2), (d, n) => { const x = new Float32Array(n), f0 = rr(58, 96), up = R() < .4 ? 1 : -1; let a = 0, b = 0; for (let i = 0; i < n; i++) { const u = i / n, t = i / SR, f = f0 * (1 + up * .28 * u * u + .04 * Math.sin(t * 3.1 + k) + .02 * Math.sin(t * 17)); a += f / SR; b += f * 2.41 / SR; const e = Math.pow(Math.sin(Math.PI * Math.pow(u, .55)), 1.4); x[i] = ((a % 1) * 2 - 1 + .5 * Math.sin(TAU * b) + (R() - .5) * .3) * e; } for (const [f, w, g] of [[210, 22, 1], [347, 18, .9], [598, 20, .7], [913, 26, .45], [1490, 40, .25]]) reso(x, d, f * rr(.92, 1.08), w, g); })],
+    // a bolt or weld letting go far up in the frame
+    ping: [6, () => make(1.6, d => { const f = rr(780, 1900); [1, 1.48, 2.76, 3.93, 5.4].forEach((q, i) => { mode(d, f * q, .8 / (1 + i * .9), .42 / (1 + i * .6)); mode(d, f * q * 1.004, .5 / (1 + i * .9), .4 / (1 + i * .6)); }); noise(d, .5, .003); lp(d, 7000); })],
+    // plate steel ripping: a shriek made of many small tears, then the snap
+    tear: [4, () => make(rr(.8, 1.2), (d, n) => { const x = new Float32Array(n), end = n * .68; let p = 0; for (let i = 0; i < end; i++) { const u = i / end; p += (70 + 240 * u * u) / SR; if (p > 1) { p -= rr(.8, 1.2); const a = rr(.4, 1) * (.35 + .65 * u); for (let j = 0; j < 40 && i + j < n; j++) x[i + j] += (R() * 2 - 1) * a * (1 - j / 40); } } noise(x, 1.5, .02, end / SR); for (let k = 0; k < 7; k++) reso(x, d, rr(420, 3300), rr(30, 110), rr(.4, 1)); [310, 742, 1180].forEach(f => mode(d, f * rr(.9, 1.1), .6, .16, end / SR)); lp(d, 6200); })],
     twang: [3, () => make(1.0, d => { const f = rr(240, 420); [1, 2.02, 3.05, 4.13, 5.3].forEach((q, i) => mode(d, f * q, .7 / (1 + i), .35 / (1 + i * .5))); noise(d, .6, .006); })],
     thunk: [2, () => make(.14, d => { mode(d, 210, 1, .022); noise(d, .3, .006); lp(d, 1900); })],
     // interface: relay clicks and a stamped key
@@ -109,7 +115,7 @@ export function createAudio() {
     fire = loop(brown, 'bandpass', 700, .4); roar = loop(brown, 'lowpass', 380); surf = loop(white, 'bandpass', 1300, .35); lap = loop(brown, 'bandpass', 520, 1.1); // wave body, its hiss, and calm water against walls
     const w1 = ctx.createOscillator(), wf = ctx.createBiquadFilter(), wg2 = ctx.createGain(); w1.type = 'sawtooth'; w1.frequency.value = 70; wf.type = 'lowpass'; wf.frequency.value = 700; wg2.gain.value = 0; w1.connect(wf); wf.connect(wg2); wg2.connect(dry); w1.start(); motor = { o: w1, g: wg2, f: wf };
     // render the banks a slice at a time, the ones needed first in front
-    const jobs = []; for (const n of ['click', 'key', 'thunk', 'hammer', 'crack', 'thud', 'boom', 'glass', 'creak', 'cannon', 'groan', 'pebble', 'tinkle', 'clang', 'clank', 'twang', 'chirp', 'splash', 'drip', 'bucket', 'crunch', 'timber', 'alarm']) { bank[n] = null; const [c, fn] = RECIPES[n]; for (let k = 0; k < c; k++) jobs.push([n, fn, k]); }
+    const jobs = []; for (const n of ['click', 'key', 'thunk', 'hammer', 'crack', 'thud', 'boom', 'glass', 'creak', 'cannon', 'groan', 'pebble', 'tinkle', 'clang', 'clank', 'twang', 'chirp', 'splash', 'drip', 'bucket', 'moan', 'ping', 'tear', 'crunch', 'timber', 'alarm']) { bank[n] = null; const [c, fn] = RECIPES[n]; for (let k = 0; k < c; k++) jobs.push([n, fn, k]); }
     const step = () => { const t0 = performance.now(); while (jobs.length && performance.now() - t0 < 9) { const [n, fn, k] = jobs.shift(); (bank[n] || (bank[n] = [])).push(fn(k)); } if (jobs.length) setTimeout(step, 4); }; step();
   }
 
@@ -130,18 +136,25 @@ export function createAudio() {
         document.addEventListener('visibilitychange', () => { hidden = document.hidden; if (hidden) ctx.suspend(); else ctx.resume(); }); }
       if (ctx.state === 'suspended' && !hidden) ctx.resume().catch(() => {});
     },
+    /** steel frames moan and ping under load where concrete creaks */
+    setMaterial(m) { metal = m === 'steel'; },
     setMuted(b) { muted = b; if (ctx) to(master.gain, b ? 0 : .9, .04); },
     setView(cam) { view = cam; }, setTimeScale(s) { scale = s; },
     event(ev) {
       if (!ctx) return; const p = ev.p, slow = .82 + .18 * Math.min(1, scale); // slow motion also sounds a little lower and bigger
       switch (ev.e) {
+        case 'slam': { const k = ev.k ?? .5; play('boom', .5 + k * .5, { p, rate: .62 - k * .12, lp: 900, gap: .2, send: .6 }); play('thud', 1, { p, rate: .6, gap: .1, send: .5 }); rumbleE += .6 + k; patter = 3; break; }
+        case 'steelBend': { const k = ev.k ?? .5; if (R() < .55) play('moan', .16 + k * .4, { p, gap: .35, rate: rr(.75, 1.2) - k * .15, send: .5 }); if (R() < .6) play('ping', .08 + k * .16, { p, gap: .08, delay: rr(0, .25), rate: rr(.7, 1.4), send: .45 }); break; }
+        case 'clang': { const k = ev.k ?? .3; play('clang', .3 + k * .5, { p, gap: .03, rate: rr(1.25, 1.6) - k * .5, send: .35 }); play('clank', .35, { p, gap: .03, rate: rr(.8, 1.1) }); if (k > .5) play('moan', k * .25, { p, gap: .5, delay: .12, send: .5 }); break; }
+        case 'steelTear': play('tear', .55, { p, gap: .09, rate: rr(.75, 1.15), send: .35 }); play('clang', .3, { p, gap: .12, delay: rr(.5, .7), rate: rr(.7, 1), send: .45 }); break;
         case 'hit':
+          if (ev.m === 'steel' && ev.tool !== 'c4') { if (ev.tool === 'cut') play('tear', .35, { p, gap: .08, rate: 1.4 }); else api.event({ e: 'clang', p, k: ev.k }); break; }
           if (ev.tool === 'hammer') { const k = ev.k ?? .3; play('hammer', .35 + k * .65, { p, rate: rr(1.12, 1.3) - k * .5, gap: .02, send: .12 + k * .4 }); play('pebble', .12 + k * .2, { p, delay: .09, gap: .06 }); if (k > .55) play('thud', k * .8, { p, rate: rr(.8, .95), send: .4, gap: .04 }); if (k > .85) play('boom', .5, { p, rate: 1.35, send: .4, gap: .08 }); }
           else if (ev.tool === 'cut') { play('crack', .35, { p, send: .15 }); play('twang', .1, { p, rate: 1.5, gap: .1 }); }
           else play('thunk', .5, { p, gap: .02 }); break;
         case 'c4': play('thunk', .55, { p, gap: .02 }); play('click', .3, { p, delay: .07, gap: .02, rate: 1.4 }); break;
         case 'blast': { const k = ev.k ?? .6; play('boom', .6 + k * .5, { p, rate: rr(.86, 1.05) - k * .16, gap: .035, send: .55 }); play('boom', .16, { p, rate: .7, lp: 420, delay: .42, gap: .12, key: 'echo', send: .7 }); play('crack', .7, { p, gap: .05, send: .3 }); rumbleE += .5 + k * .5; patter = Math.min(3, patter + 1.2); break; }
-        case 'impact': { const f = ev.f ?? .3; if (ev.m === 'ball') { play('clang', .22 + f * .35, { p, gap: .09, send: .3, rate: rr(.8, 1.05) }); play('thud', .4 + f * .6, { p, gap: .05, send: .35, rate: rr(.8, 1) }); }
+        case 'impact': { const f = ev.f ?? .3; if (ev.m === 'steel') { play('clang', .1 + f * .4, { p, gap: .06, rate: rr(.75, 1.25) - f * .25, send: .3 }); if (f > .35) play('thud', f * .6, { p, gap: .06, rate: rr(.8, 1) }); rumbleE += f * .1; break; } if (ev.m === 'ball') { play('clang', .22 + f * .35, { p, gap: .09, send: .3, rate: rr(.8, 1.05) }); play('thud', .4 + f * .6, { p, gap: .05, send: .35, rate: rr(.8, 1) }); }
           else if (ev.m === 'prop') play('thunk', .1 + f * .3, { p, gap: .06, rate: rr(.6, 1) });
           else { play('thud', Math.min(1, .1 + f * .95), { p, gap: f > .5 ? .05 : .085, rate: (1.28 - f * .55) * slow * rr(.92, 1.08), send: f * .4 }); if (f > .3) play('crack', f * .3, { p, gap: .07, key: 'crk2' }); patter = Math.min(3, patter + f * .12); } rumbleE += f * f * .22; break; }
         case 'crack': { const f = ev.f ?? .3; play('crack', .12 + f * .55, { p, gap: .05, rate: (1.2 - f * .5) * rr(.8, 1.15), send: .2 }); break; }
@@ -181,7 +194,7 @@ export function createAudio() {
       to(drone.g.gain, live * Math.max(0, strain - .4) * 1.1, .4); to(drone.f.frequency, 50 + strain * 26 + Math.sin(ctx.currentTime * .7) * 5, .3);
       // The building moans on its own, more often, louder and lower as it nears failure.
       creakT -= dt * live;
-      if (creakT <= 0) { if (strain > .16) { const g = .06 + strain * strain * .5; play(R() < strain * .75 ? 'groan' : 'creak', g, { gap: .15, rate: rr(.95, 1.25) - strain * .45, send: .5, p: [rr(-9, 9), 6, rr(-9, 9)] }); if (strain > .6 && R() < .55) play('crack', .1 + strain * .16, { delay: rr(.1, .9), rate: rr(.5, .8), send: .4 }); } creakT = rr(.6, 1.5) * (.55 + 4.2 * Math.pow(1 - strain, 1.8)); }
+      if (creakT <= 0) { if (strain > .16) { const g = .06 + strain * strain * .5; play(metal ? R() < .35 + strain * .4 ? 'moan' : 'ping' : R() < strain * .75 ? 'groan' : 'creak', metal ? g * .8 : g, { gap: .15, rate: rr(.95, 1.25) - strain * .45, send: .5, p: [rr(-9, 9), 6, rr(-9, 9)] }); if (strain > .6 && R() < .55) play('crack', .1 + strain * .16, { delay: rr(.1, .9), rate: rr(.5, .8), send: .4 }); } creakT = rr(.6, 1.5) * (.55 + 4.2 * Math.pow(1 - strain, 1.8)); }
       patter *= Math.exp(-dt * .75); patterT -= dt * live; if (patter > .12 && patterT <= 0) { play(R() < .8 ? 'pebble' : 'tinkle', Math.min(.3, .05 + patter * .1), { gap: .03, rate: rr(.6, 1.4), p: [rr(-14, 14), 0, rr(-14, 14)] }); patterT = rr(.04, .2) / Math.min(1.5, patter + .2); }
       const w = stats && stats.wreck; if (w && w.ball) { let v = 0; if (prevBall && dt > 0) { v = Math.hypot(w.ball[0] - prevBall[0], w.ball[1] - prevBall[1], w.ball[2] - prevBall[2]) / dt; } prevBall = [...w.ball]; to(whoosh.g.gain, live * Math.min(.32, Math.pow(Math.max(0, v - 3) / 30, 1.4) * .5), .09); to(whoosh.f.frequency, 170 + Math.min(40, v) * 17, .09); } else if (prevBall) { prevBall = null; to(whoosh.g.gain, 0); }
       if (lanceOn) to(lance.f.frequency, 1700 + R() * 900, .05);

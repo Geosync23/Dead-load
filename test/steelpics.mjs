@@ -1,0 +1,7 @@
+// one picture per steel building: node test/steelpics.mjs outdir id,id
+import {createRequire} from 'module';import {spawn} from 'child_process';const pw=createRequire(import.meta.url)('playwright');const port=8900+process.pid%90,srv=spawn('node',['serve.mjs',port],{stdio:'ignore'});await new Promise(r=>setTimeout(r,400));
+const out=process.argv[2],ids=process.argv[3].split(','),br=await pw.chromium.launch(),L=new Set();
+try{for(const id of ids){const pg=await(await br.newContext({viewport:{width:620,height:700}})).newPage();pg.on('console',m=>m.type()==='error'&&L.add(m.text().slice(0,300)));pg.on('pageerror',e=>L.add('PAGEERR '+e.stack.slice(0,300)));
+ await pg.addInitScript(i=>{localStorage.setItem('deadload.building',i);localStorage.setItem('deadload.quality','low');const P=Worker.prototype.postMessage;Worker.prototype.postMessage=function(m,...a){if(m?.c==='init')m={...m,mat:'steel'};return P.call(this,m,...a);};},id);await pg.goto(`http://localhost:${port}/`);await pg.waitForFunction(()=>{const b=document.querySelector('.t-start');return b&&!b.disabled},null,{timeout:45000});
+ await pg.evaluate(()=>{document.querySelector('.t-start').click();document.getElementById('hud').style.opacity=0});await pg.waitForTimeout(3000);await pg.screenshot({path:`${out}/${id}.png`});await pg.close();}}
+catch(e){L.add('FAILED '+e.message.slice(0,200));}finally{console.log([...L].join('\n'),'errors',L.size);await br.close();srv.kill();}

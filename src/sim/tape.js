@@ -1,7 +1,8 @@
 // A replay is the list of what was done and when, plus which building it was done to. The simulation is exactly repeatable
 // (see detmath.js, Sim.still), so a few kilobytes bring back the whole collapse and the camera stays free.
 import {QUIET} from './sim.js';
-export const TAPE_VERSION=1,SIM_BUILD=7; // raise SIM_BUILD whenever the simulation or the buildings change in a way that alters results
+import {cleanPhysics} from '../shared/physics.js';
+export const TAPE_VERSION=1,SIM_BUILD=8; // raise SIM_BUILD whenever the simulation or the buildings change in a way that alters results
 const SKIP=new Set(['c4preview','pick','tips','time','view','note']),r4=v=>typeof v==='number'?Math.round(v*1e4)/1e4:Array.isArray(v)?v.map(r4):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,r4(x)])):v;
 export class Recorder{
   constructor(meta){this.meta=meta;this.log=[];this.hash=[];this.view=null;this.viewed='';this.seen=0;}
@@ -21,7 +22,7 @@ export class Recorder{
 export function checkTape(t){
   const bad=s=>{throw new Error(s);};if(!t||typeof t!=='object'||t.app!=='dead-load')bad('This is not a Dead Load file.');if(!(t.v<=TAPE_VERSION))bad('This file comes from a newer version of the game.');
   if(typeof t.building!=='string'||!Array.isArray(t.log)||!(t.n>=0&&t.n<4e5)||t.log.length>4e5)bad('This file is damaged.');
-  const num=v=>typeof v==='number'?Number.isFinite(v)&&Math.abs(v)<1e6:Array.isArray(v)?v.length<=4000&&v.every(num):v&&typeof v==='object'?Object.keys(v).length<=24&&Object.values(v).every(num):v===null||typeof v==='boolean'||typeof v==='string'&&v.length<40;
+  const num=v=>typeof v==='number'?Number.isFinite(v)&&Math.abs(v)<1e6:Array.isArray(v)?v.length<=4000&&v.every(num):v&&typeof v==='object'?Object.keys(v).length<=90&&Object.values(v).every(num):v===null||typeof v==='boolean'||typeof v==='string'&&v.length<40;
   let last=0;for(const e of t.log){if(!Array.isArray(e)||e.length!==2||!(e[0]>=last)||typeof e[1]?.c!=='string'||!num(e[1]))bad('This file is damaged.');last=e[0];}
-  return{app:t.app,v:t.v,sim:t.sim,building:t.building,seed:+t.seed||1,quality:['low','med','high'].includes(t.quality)?t.quality:'med',hood:t.sim>=6?t.hood!==false:false,n:Math.floor(t.n),log:t.log,hash:Array.isArray(t.hash)?t.hash.map(x=>x|0):[]};}
+  return{app:t.app,v:t.v,sim:t.sim,building:t.building,seed:+t.seed||1,quality:['low','med','high'].includes(t.quality)?t.quality:'med',hood:t.sim>=6?t.hood!==false:false,mat:['concrete','steel'].includes(t.mat)?t.mat:'default',phys:cleanPhysics(t.phys),n:Math.floor(t.n),log:t.log,hash:Array.isArray(t.hash)?t.hash.map(x=>x|0):[]};}
 export {QUIET};

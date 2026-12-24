@@ -5,6 +5,7 @@ import { createChunks, slotTransform } from './chunks.js';
 import { createSky } from './sky.js';
 import { buildCity } from './city.js';
 import { createHood } from './hood.js';
+import { createSteel } from './steel.js';
 import { createProps } from './props.js';
 import { createGlass } from './glass.js';
 import { createRebar } from './rebar.js';
@@ -26,7 +27,7 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
   const sky = createSky(renderer, scene); await breathe();
   const city = buildCity(scene); await breathe();
   const rebake = sky.bakeCityShadow(city.meshes);
-  const chunks = createChunks(scene), hood = createHood(scene, city, chunks, rebake), props = createProps(scene), glass = createGlass(scene, chunks), rebar = createRebar(scene, chunks);
+  const chunks = createChunks(scene), hood = createHood(scene, city, chunks, rebake), props = createProps(scene), glass = createGlass(scene, chunks), steel = createSteel(scene), rebar = createRebar(scene, chunks);
   const balls = createBalls(scene), crane = createCrane(scene), weights = createWeights(scene), winch = createWinch(scene), charges = createCharges(scene), tips = createTips(scene), cuts = createCuts(scene), post = createPost(renderer), bucket = createBucket(scene), water = createWater(renderer, bucket);
 
   // the building sits on layer 1 as well during x-ray, so the frozen beauty mesh keeps casting its shadow while hidden from view
@@ -71,7 +72,7 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
     load(built) {
       info = built.info; const pal = info.palette || {}; const set = (u, h) => { if (h !== undefined) U[u].value.set(h); }; set('uExt', pal.ext); set('uAcc', pal.acc); set('uInt', pal.int);
       U.uFoot.value.set(info.footprint[0] / 2, info.footprint[1] / 2); U.uTopY.value = built.floorsY?.length > 1 ? Math.max(...built.floorsY) : info.height;
-      chunks.load(built); props.load(built.props || [], chunks.cover); glass.load(built.panes || []); rebar.clear(); balls.clear(); charges.clear(); cuts.clear(); tips.set([]); crane.set(null); weights.clear(); winch.set(null); hood.load(built.hood); world.setWater(null);
+      chunks.load(built); steel.load(built, chunks); props.load(built.props || [], chunks.cover); glass.load(built.panes || []); rebar.clear(); balls.clear(); charges.clear(); cuts.clear(); tips.set([]); crane.set(null); weights.clear(); winch.set(null); hood.load(built.hood); world.setWater(null);
       sky.fitShadow(info.height, info.footprint, SHADOW[tier]); shadowDirty = true; setPasses();
       try { chunks.mesh.material = chunks.nearMat; renderer.compile(scene, camera); chunks.mesh.material = chunks.farMat; renderer.compile(scene, camera); } catch { /* compile is only a warm-up */ }
     },
@@ -97,6 +98,7 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
         case 'tips': tips.set(ev.list || []); break;
         case 'down': tips.set([]); break;
         case 'hood': case 'thingBreak': hood.event(ev); shadowDirty = true; break;
+        case 'steelBend': case 'steelTear': steel.event(ev); shadowDirty = true; break;
         case 'cut': if (ev.pts?.length > 1) cuts.add(ev.pts); break;
       }
     },
@@ -138,7 +140,7 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
     ray(x, y) { const o = camera.position, v = new THREE.Vector3(x, y, 0.5).unproject(camera).sub(o).normalize(); return { o: [o.x, o.y, o.z], d: [v.x, v.y, v.z] }; },
     slotPoint(cid, p) { const c = chunks.chunks, i = cid * 8; return slotTransform(chunks.bodies, c[i] | 0, p[0] + c[i + 4], p[1] + c[i + 5], p[2] + c[i + 6], [0, 0, 0]); },
     paneInfo: id => glass.info(id),
-    rig, _debug: { chunks, props, glass, rebar, balls, charges, post, U, sky, water, bucket, hood },
+    rig, _debug: { chunks, props, glass, rebar, balls, charges, post, U, sky, water, bucket, hood, steel },
   };
   world.camera = { orbit: world.orbit, pan: world.pan, zoom: world.zoom, resetView: world.resetView };
   post.setTier(tier); water.setTier(tier); sky.fitShadow(info.height, info.footprint, SHADOW[tier]);

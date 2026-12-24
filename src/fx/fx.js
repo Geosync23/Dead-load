@@ -89,11 +89,15 @@ export function createFX(world) {
       case 'dust': cell(ev.p, K_DUST, ev.s ?? .4, ev.v); break;
       case 'powder': cell(ev.p, K_POW, ev.s ?? .5); break;
       case 'crack': cell(ev.p, K_CRACK, ev.f ?? .3); break;
-      case 'impact': cell(ev.p, ev.m === 'ball' ? K_BALL : K_IMP, ev.f ?? .3); if (ev.p[1] < 2.5) groundE += (ev.f || 0) * (ev.m === 'prop' ? .2 : 1); break;
+      case 'impact': if (ev.m === 'steel') { const f = ev.f ?? .3; if (f > .12) { sparks(ev.p, 4 + f * 18, 3 + f * 6, null, 1.1); if (R() < f) scraps(ev.p, 4, .3, 1.5, .05, SCALE, [0, 0, 0], .5); } if (ev.p[1] < 2.5) groundE += f * .5; if (f > .5) addShake(f * .12, ev.p); break; } cell(ev.p, ev.m === 'ball' ? K_BALL : K_IMP, ev.f ?? .3); if (ev.p[1] < 2.5) groundE += (ev.f || 0) * (ev.m === 'prop' ? .2 : 1); break;
       case 'creak': puff(ev.p, .5 * (ev.f ?? .5), .3, .15, .22, .2, 1.6, .4, null, { vy: -.7, buoy: -.5 }); break; // grit trickling from a joint
       case 'glass': { const i = world.paneInfo && world.paneInfo(ev.id); if (i && i.c) glass.shatter(i.c, ev.p, ev.v, ev.imp); break; }
       case 'blast': blasts.push(ev); break;
       case 'lance': lance(ev); break;
+      case 'slam': { const k = ev.k ?? .5, p = ev.p; groundRing(p[0], p[2], 4 + k * 6, 8 + k * 12, 14 + k * 16, 1.8 + k * 1.8, .5 + k * .2); glow.add(GROUND, p[0], .25, p[2], 0, 0, 0, 5, .9, .8, .65, .5, 26 + k * 20); chips([p[0], .3, p[2]], 30 * k, 9, .1, null, 1.3); addShake(.5 + k * 1.1, p); groundE += k * 5; break; }
+      case 'steelBend': if (ev.p) { scraps(ev.p, 5, .3, .9, .05, SCALE, [0, 0, 0], .3); if (R() < .5) sparks(ev.p, 4, 2.4, null, .8); } break;
+      case 'clang': hit({ tool: 'hammer', m: 'steel', p: ev.p, n: ev.n, k: ev.k }); break;
+      case 'steelTear': if (ev.p) metalTear(ev.p); break;
       case 'splash': cell(ev.p, K_WET, ev.s ?? .5, Array.isArray(ev.v) ? ev.v : null); break;
       case 'bucketIn': { const r = ev.r || 7; groundRing(ev.p[0], ev.p[2], r * 1.05, 10, 26, 2, .6); glow.add(GROUND, ev.p[0], .3, ev.p[2], 0, 0, 0, r, 1.3, 1.1, .9, .5, r * 4); for (let i = 0; i < 10; i++) { const a = i * .628; chips([ev.p[0] + Math.cos(a) * r, .2, ev.p[2] + Math.sin(a) * r], 7, 7, .09, null); } addShake(1.5, ev.p); break; }
       case 'bucketTip': addShake(.25, ev.p); break;
@@ -163,8 +167,14 @@ export function createFX(world) {
       if (volume.active && R() < dt * 9) volume.flash([f.p[0], 1.2, f.p[2]], .45 * k);
     }
   }
+  // flakes of paint and mill scale
+  const SCALE = [[.42, .2, .13], [.3, .16, .12], [.22, .21, .21], [.48, .3, .2]];
+  function metalTear(p) {
+    sparks(p, 34, 7.5, null, 1.5); sparks(p, 14, 3, [0, -1, 0], 1.2); glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, .7, 6, 3.6, 1.5, .1, 2); scraps(p, 9, .3, 2.2, .06, SCALE, [0, 0, 0], .6); puff(p, 1, .15, .5, .2, .4, .8, .3); addShake(.05, p);
+  }
   function hit(ev) {
     const p = ev.p, n = ev.n || [0, 1, 0], k = Math.max(.08, ev.k ?? .3);
+    if (ev.m === 'steel' && ev.tool !== 'c4') { if (ev.tool === 'cut') return metalTear(p); sparks(p, 10 + k * 34, 4 + k * 8, n, 1.3); glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, .3 + k * .4, 4, 2.8, 1.4, .07); scraps(p, 3 + k * 8, .15, 1.6, .045, SCALE, n, .6); addShake(.03 + k * k * .4, p); return; }
     if (ev.tool === 'cut') { sparks(p, 26, 7, n, 1.4); glow.add(FLASH, p[0], p[1], p[2], 0, 0, 0, .7, 5, 2.2, .7, .16); puff(p, 3, .15, .5, .3, .8, 1.4, .4, STEAM, { up: .8, buoy: .5 }); return; }
     if (ev.tool === 'c4') { puff(p, 1, .05, .2, .14, .3, .5, .35); return; }
     chips(p, 7 + k * 34, 2.4 + k * 7, .035 + k * .05, n);

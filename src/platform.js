@@ -51,4 +51,4 @@ function importFile() {
     const end = v => { i.remove(); done(v); }; i.onchange = async () => { const f = i.files?.[0]; if (!f || f.size > 2e7) return end(null); try { end(await f.text()); } catch { end(null); } }; i.oncancel = () => end(null); i.click(); });
 }
 const pasteText = async () => { try { return await navigator.clipboard.readText(); } catch { return null; } };
-export const platform = { store, exportFile, importFile, pasteText, get app() { return !!N(); } };
+export const platform = { store, exportFile, importFile, pasteText, copyText: copy, get app() { return !!N(); } };

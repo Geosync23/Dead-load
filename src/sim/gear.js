@@ -35,10 +35,10 @@ export class Gear{
   lance(c){const m=this.m,S=m.S,h=m.cast(c.o,norm(c.d));if(!h)return;m.raypanes(c.o,norm(c.d),h.t+.05,.3);m.emit({e:'lance',p:h.p,n:h.n});if(h.prop){if(m.rnd()<.08)m.breakProp(h.slot);return;}if(h.node<=0)return;
     m.rouse(h.node);const pw=.4+(c.power??.5)*1.6,R=.45+(c.power??.5)*.5,i=h.node,near=new Set([i]);for(const e of S.adj[i])near.add(S.ba[e]===i?S.bb[e]:S.ba[e]);m.solverQuiet=0;m.chunkDirty=true;
     for(const j of near){if(!j||!S.alive[j])continue;const g=S.g;
-      for(const e of S.adj[j].slice()){if(!S.on[e])continue;const o=e*27,p=m.fromChunk(j,[g[o+24],g[o+25],g[o+26]]),d=Math.hypot(p[0]-h.p[0],p[1]-h.p[1],p[2]-h.p[2]);if(d>R*1.7)continue;S.dmg[e]+=.013*pw*(1-d/(R*1.7));S.soften(e,1-.8*Math.min(1,S.dmg[e]));if(S.dmg[e]>=1)m.breakBond(e,'cut');}}
+      for(const e of S.adj[j].slice()){if(!S.on[e])continue;const o=e*27,p=m.fromChunk(j,[g[o+24],g[o+25],g[o+26]]),d=Math.hypot(p[0]-h.p[0],p[1]-h.p[1],p[2]-h.p[2]);if(d>R*1.7)continue;S.dmg[e]+=(S.kind[e]>1?.02:.013)*pw*(1-d/(R*1.7));S.soften(e,1-.8*Math.min(1,S.dmg[e]));if(S.dmg[e]>=1)m.breakBond(e,'cut');}}
     const heat=m.heat||(m.heat=new Map());m.scorch[i]=Math.min(2,Math.max(1.15,m.scorch[i])+.075*pw);const q=(heat.get(i)||0)+.02*pw/Math.max(.25,Math.cbrt(S.vol[i]));heat.set(i,q);m.ndmg[i]=Math.min(1,m.ndmg[i]+.03);
     if(q>1){heat.delete(i);const pt=m.toChunk(i,h.p),sc=m.scorch[i]; // the spot under the flame drips away, the rest of the chunk stays
-      const V=S.vol[i];if(V<.03){m.removeNode(i,0);m.emit({e:'powder',p:h.p,s:.1});}
+      const V=S.vol[i];if(m.isSteel(i)){m.scorch[i]=2;m.knock(i,'cut');}else if(V<.03){m.removeNode(i,0);m.emit({e:'powder',p:h.p,s:.1});}
       else{const res=m.shatter(i,5,pt,{free:(k,mp)=>Math.hypot(mp.c[0]-pt[0],mp.c[1]-pt[1],mp.c[2]-pt[2])<R*.75,lose:.8,dmg:.25,min:.004});if(res)for(const r of res)m.scorch[r.id]=sc;}}
   }
   quakeStat(){return{nat:this.nat(),res:this.q?this.q.res:0,a:this.off||[0,0],on:!!this.q};}

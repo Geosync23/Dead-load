@@ -42,6 +42,8 @@ Object.assign(TOOL_ICONS, {
   quake: svg(48, F('M14 4h20v24H14z', 'transform="rotate(5 24 28)"') + `<g transform="rotate(5 24 28)" fill="var(--ico-bg)"><path d="M17.5 8h4.5v4h-4.5zM26 8h4.5v4H26zM17.5 15h4.5v4h-4.5zM26 15h4.5v4H26z"/></g>` + L('M3 36h8l3.5-6 5 13 5-15 4.5 12 3-4h13', 3, 'style="stroke:var(--hot)"')),
 });
 export const ICONS = {
+  search: svg(24, `<circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="3"/>` + L('M15 15l5.5 5.5', 3.4)),
+  lab: svg(24, L('M4 6h16M4 12h16M4 18h16', 2.2) + F('M13 2.5h4.5v7H13zM6 8.5h4.5v7H6zM11 14.5h4.5v7H11z')),
   save: svg(24, F('M4 3h13l4 4v14H4z') + P('M8 3.5h8v5.5H8zM7 13h11v8H7z') + F('M13 4.5h2v3.5h-2zM9 15h7v1.5H9zM9 18h7v1.5H9z')), film: svg(24, F('M2 5h20v14H2z') + P('M4 7h2v2H4zM4 11h2v2H4zM4 15h2v2H4zM18 7h2v2h-2zM18 11h2v2h-2zM18 15h2v2h-2zM9.5 8l6 4-6 4z')),
   export: svg(24, L('M12 15V3.5M7.5 8 12 3.5 16.5 8M4 13v7.5h16V13', 2.6)), import: svg(24, L('M12 3v11.5M7.5 10l4.5 4.5 4.5-4.5M4 13v7.5h16V13', 2.6)), paste: svg(24, F('M5 4h14v17H5z') + P('M8 9.5h8v1.6H8zM8 13h8v1.6H8zM8 16.5h5v1.6H8z') + F('M9 2h6v4H9z') + P('M8.3 4h.8v2.7h5.8V4h.8v3.5H8.3z')),
   restart: svg(24, F('M4 4h3v16H4zM20 4v16L8.5 12z')), camera: svg(24, F('M2 7h13v11H2zM16.5 11 22 7.5v10L16.5 14z')), smoke: svg(24, F('M6.5 19a4.5 4.5 0 0 1-.6-8.96A5 5 0 0 1 14.5 7a4 4 0 0 1 5 5.1A3.6 3.6 0 0 1 18.5 19z') + L('M3 22h12M18 22h3', 1.8)),

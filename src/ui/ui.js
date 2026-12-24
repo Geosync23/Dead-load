@@ -9,6 +9,10 @@ import { createC4, C4_TRAY } from './c4.js';
 import { createNear } from './near.js';
 import { createSaved, cleanUI } from './saved.js';
 import { createPlayer } from './player.js';
+import { createLab } from './lab.js';
+import { MATS, matById, allowed, matFor } from './materials.js';
+import { needRebuild } from './physset.js';
+import { DEFAULTS, cleanPhysics } from '../shared/physics.js';
 import { ramp, RAMP_CSS } from './ramp.js';
 import { withType } from '../fx/things.js';
 
@@ -33,7 +37,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   const hud = $('#hud') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'hud' })), canvas = $('#view');
   const S = { // everything the player can set
     tool: 'hammer', hammer: .38, c4: .45, stagger: .12, lance: .5, winch: .6, wmass: .5, wh: .4, amp: .45, freq: .45, wave: .45, wpow: .45, mass: .5, speed: .42, dens: .72, rad: .45, time: 1, load: false,
-    tips: store.get('tips', false), sound: store.get('sound', true), buzz: store.get('buzz', true), smoke: store.get('smoke', 'classic'), hood: store.get('hood', true) !== false, quality: quality || 'high', building: current || (buildings[0] && buildings[0].id),
+    tips: store.get('tips', false), sound: store.get('sound', true), buzz: store.get('buzz', true), smoke: store.get('smoke', 'classic'), hood: store.get('hood', true) !== false, mats: store.get('mats', {}) || {}, quality: quality || 'high', building: current || (buildings[0] && buildings[0].id),
   };
   const speed = () => 15 + 145 * Math.pow(S.speed, 1.35), radius = () => .2 + .9 * S.rad, dens = () => density(S.dens);
   const cubic = v => Math.round(v / (v < 100 ? 1 : 10)) * (v < 100 ? 1 : 10) >= 1 ? (Math.round(v / (v < 100 ? 1 : 10)) * (v < 100 ? 1 : 10)).toLocaleString('en-US') + ' m³' : '0 m³';
@@ -44,9 +48,10 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   hud.innerHTML = `
   <div class="top">
     <div class="bar">
-      <button class="plate site" type="button" data-do="sites" aria-haspopup="dialog"><span class="site-tx"><b class="site-name"></b><span class="site-sub tn"></span></span>${ICONS.chevron}</button>
+      <button class="plate site" type="button" data-do="sites" aria-haspopup="dialog"><span class="site-mat"></span><span class="site-tx"><b class="site-name"></b><span class="site-sub tn"></span></span>${ICONS.chevron}</button>
       <button class="key sq" type="button" data-do="rebuild" aria-label="Rebuild this building" title="Rebuild (R)">${ICONS.rebuild}</button>
       <button class="key sq" type="button" data-do="settings" aria-haspopup="dialog" aria-label="Settings" title="Settings">${ICONS.gear}</button>
+      <button class="key sq labkey" type="button" data-do="lab" aria-expanded="false" aria-label="Physics lab" title="Physics lab (P)">${ICONS.lab}<em class="tn" hidden></em></button>
       <button class="key sq hide-b" type="button" data-do="mini" aria-label="Hide controls" title="Hide controls (H)">${ICONS.hide}</button>
     </div>
     <div class="plate gauge">
@@ -237,22 +242,22 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   function keepSetup() { if (!session || watching()) return; const k = ++setupOf; capture('state').then(t => { if (k === setupOf) saved.keepLast(t); }).catch(e => console.warn('last setup', e)); }
   const saved = session && createSaved({
     platform, buildings, click, toast: t => toast(t), body: () => el.sheet.dataset.s === 'saved' && !el.sheet.hidden ? $('.body', el.sheet) : null, canSave: () => !watching() && !session.busy,
-    makeState: () => capture('state'), makeReplay: () => capture('replay', shot), onRestore(t) { if (!t) return; closeSheet(); if (watching()) player.leave(); fx.clear(); session.restore(t); }, onPlay: t => watch(t),
+    makeState: () => capture('state'), makeReplay: () => capture('replay', shot), onRestore(t) { if (!t) return; after = null; if (t === saved.last) return DO.runBack(); closeSheet(); if (watching()) player.leave(); fx.clear(); session.restore(t); }, onPlay: t => watch(t),
   });
   const player = session && createPlayer({ hud, session, click, getTime: () => S.time, setTime: (v, q) => setTime(v, q) });
   function watch(t) { closeSheet(); playing = t; if (!watching()) toolWas = S.tool; setTool('look', true); if (autoMini) near.reset(); fx.clear(); session.play(t); }
   function busyBar(v, text) { el.busy.hidden = v == null; if (v != null) { $('b', el.busy).textContent = text; $('u', el.busy).style.transform = `scaleX(${clamp(v, .02, 1)})`; } }
   if (session) session.on(m => {
-    if (m.type === 'building') { S.building = m.id; resetRun(); fx.clear(); paintSite(); shot = ''; }
-    else if (m.type === 'start') { rushText = m.mode === 'state' ? 'Bringing it back' : ''; if (m.mode === 'replay') { player.start(m); recordedView(0); } else busyBar(.02, rushText); }
+    if (m.type === 'building') { S.building = m.id; tapeMat = session.tape && session.tape.mat || 'default'; resetRun(); fx.clear(); paintSite(); shot = ''; }
+    else if (m.type === 'start') { rushText = m.mode === 'state' ? 'Bringing it back' : ''; if (m.mode === 'replay') { player.start(m); recordedView(0); lab.watch(m.tape.phys || {}); } else busyBar(.02, rushText); }
     else if (m.type === 'progress') { c4.hush(); busyBar(m.v, rushText || 'Finding the moment'); }
     else if (m.type === 'arrived') {
       busyBar(null); c4.hush(); fx.clear(); lastTop = 0; topV = 0; run.down = 0; downT = 0; standWas = lastStand; collapseT = 0; if (player.on) { player.arrived(); recordedView(lastN); }
-      if (m.tape) { const u = cleanUI(m.tape.ui); Object.assign(run, u.run, { on: false, down: 0 }); setTool('c4', true); c4.load(u.c4); paintSlider('c4'); paintSlider('stagger'); toast((u.name || 'Last setup') + ' is back'); }
+      if (m.tape) { if (after) lab.impose(after.base); else lab.adopt(physAt(m.tape)); after = null; if (lab.armed()) { const o = cleanUI(m.tape.ui).c4; setTool('c4', true); c4.load(o); mine = .5; return; } const u = cleanUI(m.tape.ui); Object.assign(run, u.run, { on: false, down: 0 }); setTool('c4', true); c4.load(u.c4); paintSlider('c4'); paintSlider('stagger'); toast((u.name || 'Last setup') + ' is back'); }
     }
-    else if (m.type === 'end') player.ended(); else if (m.type === 'live') { busyBar(null); if (watching()) { player.leave(); setTool(toolWas === 'ball' ? 'look' : toolWas, true); } }
+    else if (m.type === 'end') player.ended(); else if (m.type === 'live') { busyBar(null); if (watching()) { lab.watch(null); player.leave(); setTool(toolWas === 'ball' ? 'look' : toolWas, true); } }
     else if (m.type === 'drift') toast('Recorded in another version of the game. It may end differently.');
-    else if (m.type === 'error') { busyBar(null); player.leave(); resetRun(); fx.clear(); paintSite(); toast(m.message || 'This file could not be played.'); }
+    else if (m.type === 'error') { busyBar(null); after = null; tapeMat = null; lab.watch(null); player.leave(); resetRun(); fx.clear(); paintSite(); toast(m.message || 'This file could not be played.'); }
   });
   let rushText = '', toolWas = 'c4';
   let lastN = 0;
@@ -260,15 +265,32 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   function recordedView(n) { if (!session.follow || !playing) return; let v = null; for (const [k, m] of playing.log) { if (k > n && v) break; if (m.c === 'note' && m.k === 'cam') v = m.v; } if (v && v.length === 6) world.setPose(v); }
   async function playerDo(k) {
     if (player.click(k)) return; click(k === 'close' ? 'open' : 'click');
-    if (k === 'over') { session.takeOver(); run.on = lastStand < .995; const u = cleanUI(playing && playing.ui); c4.load(u.c4 && { ...u.c4, batches: [] }); toast('Your turn'); }
-    if (k === 'close') { resetRun(); fx.clear(); session.stop(); }
+    if (k === 'over') { const p = playing ? physAt(playing, lastN) : {}; session.takeOver(); lab.adopt(p); run.on = lastStand < .995; const u = cleanUI(playing && playing.ui); c4.load(u.c4 && { ...u.c4, batches: [] }); toast('Your turn'); }
+    if (k === 'close') { tapeMat = null; resetRun(); fx.clear(); session.stop(); }
     if (k === 'save') { const t = playing; if (!t.ui) t.ui = uiData(''); if (!t.ui.thumb) t.ui.thumb = snapshot(); await saved.addReplay(t); }
     if (k === 'export') { const t = playing; if (!t.ui) t.ui = uiData(''); await saved.export(t); }
   }
+  // ---- physics lab ---------------------------------------------------------------------------------
+  // tapeMat: while a recording or saved state is on the site, its material counts, not the one remembered for this building
+  let tapeMat = null, mine = 0; const meta = id => buildings.find(b => b.id === id), matNow = () => tapeMat || matFor(meta(S.building), S.mats[S.building]);
+  /** The last setup again, but under the physics that are set now: that is the point of trying them. The tape is replayed exactly as it was
+   *  and the live values follow when it has arrived. Only values that shape the building itself have to go into the tape, which can shift its timing. */
+  let after = null;
+  function restoreLast(p) {
+    const t = saved.last, base = cleanPhysics(physAt(t)); if (needRebuild(base, p)) { after = null; session.restore({ ...t, phys: p, hash: [], log: t.log.map(e => e[1].c === 'phys' ? [e[0], { c: 'phys', set: { ...DEFAULTS, ...p } }] : e) }); } else { after = { base }; session.restore(t); }
+  }
+  /** a recording's physics at step n: what it was built with, plus every change made on the way */
+  const physAt = (t, n = 1e9) => { const o = { ...t.phys }; for (const [k, m] of t.log) { if (k > n) break; if (m.c === 'phys') Object.assign(o, m.set); } return o; };
+  const lab = createLab({
+    hud, S, store, platform, world, send, click, buzz, toast: t => toast(t), canEdit: () => !watching() && !(session && session.busy), rebuild: () => rebuild(), hasMine: () => !!(saved && saved.last),
+    runMine: p => { fx.clear(); restoreLast(p); }, about: () => ({ building: S.building, name: (meta(S.building) || { name: '' }).name, mat: matNow(), pieces }), onChange: () => paintLab(),
+  });
+  function paintLab() { if (!lab) return; const n = lab.count, b = $('.labkey', hud), e = b.querySelector('em'); b.setAttribute('aria-expanded', lab.open); b.setAttribute('aria-label', n ? `Physics lab, ${n} changed` : 'Physics lab'); b.classList.toggle('mod', n > 0); e.hidden = !n; e.textContent = n; }
+  function setMat(id, m) { S.mats = { ...S.mats, [id]: m }; store.set('mats', S.mats); }
   /** Android's back button and Escape: close the topmost thing. True when there was something to close */
   function back() {
     if (title.active) return false; if (!el.sheet.hidden) { closeSheet(); return true; } if (hud.classList.contains('phasing')) { c4.togglePhases(false); return true; } if (hud.classList.contains('popping')) { c4.shut(); return true; }
-    if (hud.classList.contains('picking')) { DO.picker(); return true; } if (near.on) { near.out(); return true; } if (watching()) { playerDo('close'); return true; } if (!el.result.hidden) { el.result.hidden = true; return true; } return false;
+    if (hud.classList.contains('picking')) { DO.picker(); return true; } if (lab.back()) { paintLab(); return true; } if (near.on) { near.out(); return true; } if (watching()) { playerDo('close'); return true; } if (!el.result.hidden) { el.result.hidden = true; return true; } return false;
   }
   window.DeadLoadBack = back;
 
@@ -278,7 +300,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   function peek(dt) {
     if (fingerT > 0) fingerT += dt; if (collapseT > 0) collapseT -= dt; if (waveT > 0) { waveT -= dt; if (water && (water.bucket > 1 || water.rate > .15)) collapseT = Math.max(collapseT, .5); }
     const fell = standWas - lastStand; standWas += (lastStand - standWas) * Math.min(1, dt * 1.5); if (fell > .05 && run.on && collapseT <= 0) collapseT = 3; else if (fell > .05 && collapseT > 0) collapseT = Math.max(collapseT, 1.2);
-    hud.classList.toggle('peek', (fingerT > .18 || collapseT > 0 || (downT > 0 && !!run.down)) && el.sheet.hidden && !hud.classList.contains('phasing'));
+    hud.classList.toggle('peek', (fingerT > .18 || (collapseT > 0 && !lab.open) || (downT > 0 && !!run.down)) && el.sheet.hidden && !hud.classList.contains('phasing'));
   }
 
   // ---- global switches ----------------------------------------------------------------------------
@@ -329,12 +351,13 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     }
     el.sheet.hidden = false; const cur = $('.lot.on', b); if (cur) cur.scrollIntoView({ inline: 'center', block: 'nearest' }); $('header button', el.sheet).focus({ preventScroll: true });
   }
+  const matChips = () => { const b = meta(S.building), l = allowed(b), on = matNow(); return `<div class="mats"><p>${b ? b.name : 'This building'} is made of</p><div role="radiogroup" aria-label="Material">${MATS.map(m => `<button type="button" role="radio" data-mat="${m.id}" class="${m.id === on ? 'on' : ''}" aria-checked="${m.id === on}" ${l.includes(m) ? '' : 'disabled'}>${m.pic}<b>${m.name}</b><small>${l.includes(m) ? m.line : 'Not for this one'}</small></button>`).join('')}</div></div>`; };
   // 16 buildings are a long street: a row of kinds narrows it down. Newcomers without a kind still show under All.
-  const KINDS = [['all', 'All'], ['low', 'Low', 'corner court stilts garage'], ['tall', 'Towers', 'exchange needle spire twins crooked'], ['odd', 'Odd', 'gate loop logs topheavy crooked stilts'], ['works', 'Works', 'stack cooling viaduct garage']]; let siteKind = 'all';
+  const KINDS = [['all', 'All'], ['low', 'Low', 'corner court stilts garage'], ['tall', 'Towers', 'exchange needle spire twins crooked'], ['odd', 'Odd', 'gate loop logs topheavy crooked stilts'], ['works', 'Works', 'stack cooling viaduct garage clearspan'], ['steel', 'Steel', 'scales xtower longarm fourlegs clearspan']]; let siteKind = 'all';
   function paintStreet() {
     const b = $('.body', el.sheet), K = KINDS.map(([id, t, l]) => [id, t, l ? buildings.filter(x => l.split(' ').includes(x.id)) : buildings]), list = K.find(k => k[0] === siteKind)[2], tall = Math.max(30, ...list.map(x => x.height)), H = innerHeight < 520 ? 118 : 220, k = (H - 24) / tall;
-    b.innerHTML = `<div class="kinds" role="radiogroup" aria-label="Kind">${K.map(([id, t, l]) => `<button type="button" role="radio" data-kind="${id}" class="${id === siteKind ? 'on' : ''}" aria-checked="${id === siteKind}">${t}<i class="tn">${l.length}</i></button>`).join('')}</div>
-      <div class="street">${list.map(x => `<button class="lot${x.id === S.building ? ' on' : ''}" type="button" data-site="${x.id}">${elevation(x, 132, H, k * Math.min(2, Math.pow(tall / x.height, .32)))}<b>${x.name}</b><span class="tn lot-n">${kindOf(x)}, ${Math.round(x.height)} m</span><span class="lot-b">${x.blurb || ''}</span></button>`).join('')}</div>`;
+    b.innerHTML = `<div class="kinds" role="radiogroup" aria-label="Kind">${K.map(([id, t, l]) => `<button type="button" role="radio" data-kind="${id}" class="${id === siteKind ? 'on' : ''}" aria-checked="${id === siteKind}">${t}<i class="tn">${l.length}</i></button>`).join('')}</div>${matChips()}
+      <div class="street">${list.map(x => `<div class="lot${x.id === S.building ? ' on' : ''}"><button class="lot-m" type="button" data-site="${x.id}">${elevation(x, 132, H, k * Math.min(2, Math.pow(tall / x.height, .32)))}<b>${x.name}</b><span class="tn lot-n">${kindOf(x)}, ${Math.round(x.height)} m</span><span class="lot-b">${x.blurb || ''}</span></button><div class="lot-s">${allowed(x).map(m => `<button type="button" data-build="${x.id}" data-as="${m.id}" class="${m.id === matFor(x, S.mats[x.id]) ? 'on' : ''}" aria-label="${x.name} in ${m.name}" title="${m.name}">${m.pic}</button>`).join('')}</div></div>`).join('')}</div>`;
     const cur = $('.lot.on', b); if (cur) cur.scrollIntoView({ inline: 'center', block: 'nearest' });
   }
   function closeSheet() { if (el.sheet.hidden) return; el.sheet.hidden = true; if (opener && opener.focus) opener.focus({ preventScroll: true }); }
@@ -342,14 +365,15 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
 
   function resetRun() { Object.assign(run, { t: 0, on: false, charges: 0, balls: 0, cuts: 0, swings: 0, drops: 0, pulls: 0, waves: 0, down: 0 }); water = null; hoodNow = null; cars = 0; waveT = 0; c4.reset(); near.reset(); shake(false); winch = pull = hookAt = null; collapseT = 0; standWas = lastStand = 1; tips = []; tipsAt = clock + .8; el.result.hidden = true; el.banner.innerHTML = ''; banCd = {}; strain = shownStrain = 0; downT = 0; wreckNow = null; wt = null; trail = []; audio.ui('cutOff'); paintTip(); }
   let ballAgain = 0;
-  function rebuild() { resetRun(); fx.clear(); onReset(); if (S.tool === 'ball') ballAgain = .7; }
-  function goSite(id) { closeSheet(); S.building = id; paintSite(); resetRun(); fx.clear(); onBuilding(id); if (S.tool === 'ball') ballAgain = .7; }
+  function rebuild() { tapeMat = null; resetRun(); paintSite(); fx.clear(); onReset(); if (S.tool === 'ball') ballAgain = .7; }
+  function goSite(id) { closeSheet(); tapeMat = null; S.building = id; paintSite(); resetRun(); fx.clear(); onBuilding(id); if (S.tool === 'ball') ballAgain = .7; }
   const kindOf = b => ({ stack: 'Chimney', cooling: 'Cooling tower', viaduct: 'Road bridge' })[b.id] || plural(b.floors, 'floor');
-  function paintSite() { const b = buildings.find(x => x.id === S.building) || buildings[0]; if (!b) return; $('.site-name', hud).textContent = b.name; $('.site-sub', hud).textContent = `${kindOf(b)}, ${Math.round(b.height)} m`; }
+  function paintSite() { const b = buildings.find(x => x.id === S.building) || buildings[0]; if (!b) return; $('.site-name', hud).textContent = b.name; const m = matById(matNow()); $('.site-sub', hud).textContent = `${m.id === 'default' ? '' : m.name + ', '}${kindOf(b)}, ${Math.round(b.height)} m`; $('.site-mat', hud).innerHTML = m.pic; $('.site', hud).setAttribute('aria-label', `${b.name}, ${m.name}. Pick a building`); if (audio.setMaterial) audio.setMaterial(m.id); }
 
   const DO = {
     setups: () => openSheet('saved', 'setups'), replays: () => openSheet('saved', 'replays'), smoke: () => { setSmoke(S.smoke === 'classic' ? 'volumetric' : 'classic'); click('toggle'); },
-    runBack: () => { if (saved.last) { click('open'); fx.clear(); session.restore(saved.last); } }, watchRun: () => { click('open'); capture('replay', shot).then(watch).catch(() => toast('The recording could not be read')); },
+    runBack: () => { if (!saved.last) return; click('open'); closeSheet(); if (watching()) player.leave(); lab.watch(null); fx.clear(); restoreLast(lab.diff()); },
+    lab: () => { if (!lab.open) { closeSheet(); if (hud.classList.contains('phasing')) c4.togglePhases(false); c4.shut(); el.result.hidden = true; } lab.toggle(); paintLab(); }, watchRun: () => { click('open'); capture('replay', shot).then(watch).catch(() => toast('The recording could not be read')); },
     sites: () => openSheet('sites'), settings: () => openSheet('settings'), close: () => { click(); closeSheet(); }, rebuild: () => { click('open'); rebuild(); }, load: () => setLoad(!S.load), tips: () => setTips(!S.tips), boom: () => { if (hud.classList.contains('picking')) DO.picker(); c4.detonate(); },
     pause: () => setTime(S.time ? 0 : S.speedV || 1), speed: () => setTime(SPEEDS[(SPEEDS.indexOf(S.speedV || 1) + 1) % SPEEDS.length]), mini: () => { autoMini = false; click('toggle'); setMini(!hud.classList.contains('mini')); }, picker: () => { const b = hud.classList.toggle('picking'); $('.bub', hud).setAttribute('aria-expanded', b); if (!b) c4.shut(); click(b ? 'open' : 'click'); placeNotch(); },
     undo: () => c4.undo(), phases: () => c4.togglePhases(), retag: () => c4.setMode('group'), strip: () => c4.setMode('remove'), editDone: () => c4.setMode('place'), clearG: () => c4.clear(S.g), shake: () => shake(!shaking), drain: () => { send({ c: 'waterClear' }); audio.ui('drain'); click(); }, unhook: () => { send({ c: 'winchOff' }); winch = pull = null; click(); },
@@ -361,6 +385,8 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     const b = e.target.closest('button,[data-do]'); if (!b || b.disabled) return; const d = b.dataset;
     if (d.pl) { playerDo(d.pl); return; } if (saved && (d.sv || d.tab)) { saved.click(d, b); return; }
     if (d.do) DO[d.do](); else if (c4.click(d, b)) return; else if (d.tool) setTool(d.tool); else if (d.site) { click('open'); goSite(d.site); }
+    else if (d.build) { setMat(d.build, d.as); click('open'); goSite(d.build); }
+    else if (d.mat) { setMat(S.building, d.mat); click('open'); goSite(S.building); }
     else if (d.q) { S.quality = d.q; applyQuality(); click('toggle'); for (const x of hud.querySelectorAll('[data-q]')) { x.classList.toggle('on', x.dataset.q === d.q); x.setAttribute('aria-checked', x.dataset.q === d.q); } }
     else if (d.hood) { setHood(d.hood === '1'); }
     else if (d.kind) { siteKind = d.kind; click('toggle'); paintStreet(); }
@@ -382,9 +408,9 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   }
   function applyQuality() { world.setQuality(S.quality); fx.setQuality(S.quality); send({ c: 'quality', quality: S.quality }); }
   addEventListener('keydown', e => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'Escape') { back(); return; } if (title.active || !el.sheet.hidden) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return; if (e.key === 'Escape') { back(); return; } if (title.active || !el.sheet.hidden || (e.target.matches && e.target.matches('input[type=text],input[type=search],textarea'))) return;
     if (watching()) { if (e.key === ' ' && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); playerDo('play'); } else if (e.key === 'l') setLoad(!S.load); else near.key(e.key.toLowerCase(), true); return; }
-    const k = e.key.toLowerCase(); if (near.key(k, true)) return; if (k >= '0' && k <= '9') setTool(TOOLS[(+k + 9) % 10].id); else if (k === '-') setTool('wave'); else if (k === 'h') DO.mini(); else if (k === 'z') c4.undo(); else if (k === 'l') setLoad(!S.load); else if (k === 't') setTips(!S.tips); else if (k === 'r') DO.rebuild(); else if (k === 'enter' && !(e.target.closest && e.target.closest('button'))) c4.detonate(); else if (k === ' ' && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); DO.pause(); }
+    const k = e.key.toLowerCase(); if (near.key(k, true)) return; if (k >= '0' && k <= '9') setTool(TOOLS[(+k + 9) % 10].id); else if (k === '-') setTool('wave'); else if (k === 'h') DO.mini(); else if (k === 'p') DO.lab(); else if (k === 'z') c4.undo(); else if (k === 'l') setLoad(!S.load); else if (k === 't') setTips(!S.tips); else if (k === 'r') DO.rebuild(); else if (k === 'enter' && !(e.target.closest && e.target.closest('button'))) c4.detonate(); else if (k === ' ' && !(e.target.closest && e.target.closest('button'))) { e.preventDefault(); DO.pause(); }
   });
   addEventListener('keyup', e => near.key(e.key.toLowerCase(), false));
 
@@ -402,7 +428,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     }
     if (wt) { const k = Math.exp(-dt * 9); if (Math.abs(grab[0]) + Math.abs(grab[1]) > .6) { grab[0] *= k; grab[1] *= k; wreckDirty = true; } if (wreckDirty || (held += dt) > .06) { wreckDirty = false; held = 0; sendTarget(); } }
     if (pull && (pullT += dt) > .045) { pullT = 0; sendPull(); } if (burn && (burnT += dt) >= .048) { burnT = 0; sendBurn(); }
-    if (toastT > 0 && (toastT -= dt) <= 0) el.toast.hidden = true; c4.update(dt, stats); near.update(dt); if (player) player.update(dt, stats); if (shotT > 0 && !watching() && (shotT -= dt) <= 0) shot = snapshot() || shot; peek(dt); if (fx.setQuake) fx.setQuake(shaking ? quakeNow : null, S.amp); if (hud.classList.contains('mini')) el.sbar.style.transform = `scaleX(${shownStrain.toFixed(3)})`;
+    if (toastT > 0 && (toastT -= dt) <= 0) el.toast.hidden = true; c4.update(dt, stats); near.update(dt); lab.update(dt, stats); if (mine > 0 && (mine -= dt) <= 0) c4.detonate(); if (player) player.update(dt, stats); if (shotT > 0 && !watching() && (shotT -= dt) <= 0) shot = snapshot() || shot; peek(dt); if (fx.setQuake) fx.setQuake(shaking ? quakeNow : null, S.amp); if (hud.classList.contains('mini')) el.sbar.style.transform = `scaleX(${shownStrain.toFixed(3)})`;
     if (ballAgain > 0 && el.busy.hidden && (ballAgain -= dt) <= 0) showBall();
     // the needle climbs with weight behind it, and trembles harder the closer things are to letting go
     const goal = run.down ? 0 : strain; shownStrain += (goal - shownStrain) * Math.min(1, dt * (goal > shownStrain ? 5 : 1.6));
@@ -422,7 +448,7 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
     if (banT > 0 && (banT -= dt) <= 0) { const s = el.banner.firstElementChild; if (s) s.classList.add('out'); }
     // hold the card back while anything tall is still coming down
     const top = stats && stats.topY || 0; topV += ((lastTop - top) / Math.max(dt, .001) - topV) * Math.min(1, dt * 2); lastTop = top;
-    if (downT > 0 && (downT -= dt) <= 0) { if (topV > .15 && clock - run.down < 18) downT = .3; else showResult(); }
+    if (downT > 0 && (downT -= dt) <= 0) { if (topV > .15 && clock - run.down < 18) downT = .3; else if (!lab.running && !lab.open) showResult(); }
   }
 
   function event(ev) {
@@ -453,9 +479,11 @@ export function createUI({ world, send, audio, fx, buildings, onBuilding, onRese
   });
 
   canvas.addEventListener('pointerdown', () => { c4.shut(); if (hud.classList.contains('picking')) DO.picker(); });
-  Object.keys(FMT).forEach(paintSlider); paintSite(); setTool(S.tool, true); setTips(S.tips, true); if (S.smoke !== 'classic') setSmoke(S.smoke); setTime(S.time, true); audio.setMuted(!S.sound);
+  Object.keys(FMT).forEach(paintSlider); paintSite(); paintLab(); setTool(S.tool, true); setTips(S.tips, true); if (S.smoke !== 'classic') setSmoke(S.smoke); setTime(S.time, true); audio.setMuted(!S.sound);
   new ResizeObserver(placeNotch).observe(hud); const ro = new ResizeObserver(() => { hud.style.setProperty('--deck', (hud.classList.contains('mini') && !hud.classList.contains('picking') ? 64 : el.deck.offsetHeight) + 'px'); }); ro.observe(el.deck);
   /** facts from the sim once a building is up */
-  function info(i) { pieces = i.chunks || pieces; lastStand = 1; foot = i.footprint || foot; tall = i.height || tall; }
-  return { update, event, loading, info, state: S };
+  function info(i) { pieces = i.chunks || pieces; lastStand = 1; foot = i.footprint || foot; tall = i.height || tall; lab.ready(); paintLab(); }
+  /** what a new building is made with; called by main.js right before it builds */
+  function init(id) { return { mat: matFor(meta(id), S.mats[id]), phys: lab.building() }; }
+  return { update, event, loading, info, init, state: S };
 }

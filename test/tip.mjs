@@ -1,0 +1,4 @@
+// how a felled tower swings over: node test/tip.mjs id label physJSON
+import {Sim,ready} from '../src/sim/sim.js';await ready();const [,,id,label,phys]=process.argv;const t0=performance.now();const m=new Sim(id,1,'med',false,{phys:JSON.parse(phys||'{}')});m.touched=true;m.cmd({c:'bench',kind:'fell',dir:45});const out=[];let far=0;
+for(let i=1;i<=660&&performance.now()-t0<48000;i++){m.still=false;m.step();m.events.length=0;if(i%60===0){let b=null;for(const r of m.slots)if(r?.kind==='isl'&&(!b||r.mass>b.mass))b=r;const n=m.lab.now||[0,0];out.push(`${n[0].toFixed(0)}°/${n[1].toFixed(0)}/${b?(b.mass/m.mass0*100).toFixed(0):0}%${b?.damped?'b':''}`);}}
+for(const r of m.slots)if(r?.cw&&r.kind==='isl')far=Math.max(far,Math.hypot(r.cw[0],r.cw[2]));console.log(id,label.padEnd(10),'tilt/speed/mass by second:',out.join('  '),'| hit',m.lab.stat()?.hit,'energy',m.lab.stat()?.energy,'far',far.toFixed(0));

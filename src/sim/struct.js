@@ -14,7 +14,7 @@ export class Struct{
     this.g=F(MB*27);               // [n3,t1 3,t2 3, ra3, rb3, kn,kt,kb1,kb2,ktor, w,h,Z1,Z2, cx,cy,cz]
     this.ft=F(MB);this.fc=F(MB);this.fv=F(MB);this.kind=new Uint8Array(MB);
     this.freeB=[];
-    this.rz=0;this.fresh=true;
+    this.rz=0;this.fresh=true;this.kt=this.kc=this.kv=this.ks=1; // global dials, inverse strengths
   }
   node(i,c,m,V,fixed){if(i>=this.n)this.n=i+1;this.c.set(c,i*3);this.m[i]=m;this.vol[i]=V;this.alive[i]=1;this.fixed[i]=fixed?1:0;this.isl[i]=0;this.adj[i]=[];this.preDirty[i]=1;for(let k=0;k<6;k++)this.u[i*6+k]=this.f[i*6+k]=0;}
   /** ct = contact patch from geom.contact, st = stiffness factor, S = {ft,fc,fv} */
@@ -89,6 +89,24 @@ export class Struct{
     }
     st.rz=rz;return Math.sqrt(rz/st.ff);
   }
+  /** same as solve, with the coarse correction */
+  solve2(nodes,nn,bonds,nb,iters,restart,C,st=this){
+    const{u,f,r,z,p,q,fixed}=this,prec=()=>{for(let k=0;k<nn;k++)this.apply(nodes[k]);C.add(nodes,nn,r,z);},dot=()=>{let v=0;for(let k=0;k<nn;k++){const i=nodes[k];if(fixed[i])continue;for(let d=i*6;d<i*6+6;d++)v+=r[d]*z[d];}return v;};let rz=st.rz||0;
+    if(restart){
+      for(let k=0;k<nn;k++){const i=nodes[k];if(this.preDirty[i])this.precond(i);}
+      if(C.dirty)C.build(nodes,nn,bonds,nb);
+      for(let k=0;k<nn;k++){const i=nodes[k];for(let d=i*6;d<i*6+6;d++)r[d]=fixed[i]?0:f[d];}prec();st.ff=dot()||1e-30;
+      for(let k=0;k<nn;k++){const o=nodes[k]*6;for(let d=o;d<o+6;d++)q[d]=0;}this.mul(bonds,nb,u,q);
+      for(let k=0;k<nn;k++){const i=nodes[k];for(let d=i*6;d<i*6+6;d++)r[d]=fixed[i]?0:f[d]-q[d];}prec();rz=dot();for(let k=0;k<nn;k++){const o=nodes[k]*6;for(let d=o;d<o+6;d++)p[d]=z[d];}
+    }
+    for(let it=0;it<iters;it++){
+      if(rz<=1e-9*st.ff)break;for(let k=0;k<nn;k++){const o=nodes[k]*6;for(let d=o;d<o+6;d++)q[d]=0;}this.mul(bonds,nb,p,q);
+      let pq=0;for(let k=0;k<nn;k++){const i=nodes[k];if(fixed[i])continue;for(let d=i*6;d<i*6+6;d++)pq+=p[d]*q[d];}if(!(pq>0))break;const al=rz/pq;
+      for(let k=0;k<nn;k++){const i=nodes[k];if(fixed[i])continue;for(let d=i*6;d<i*6+6;d++){u[d]+=al*p[d];r[d]-=al*q[d];}}
+      prec();const rn=dot(),be=rn/rz;rz=rn;for(let k=0;k<nn;k++){const o=nodes[k]*6;for(let d=o;d<o+6;d++)p[d]=z[d]+be*p[d];}
+    }
+    st.rz=rz;return Math.sqrt(Math.max(0,rz)/st.ff);
+  }
   apply(i){const o=i*6,{r,z,pre}=this;if(this.fixed[i]){for(let d=0;d<6;d++)z[o+d]=0;return;}for(let a=0;a<6;a++){let v=0;for(let b=0;b<6;b++)v+=pre[i*36+a*6+b]*r[o+b];z[o+a]=v;}}
 
   /** demand of one bond: fills D = [tension, compression, shear] stresses in Pa */
@@ -102,7 +120,36 @@ export class Struct{
     const to=Math.abs(g[o+19]*s*(r0*n0+r1*n1+r2*n2))/(A*Math.max(g[o+20],g[o+21])*.3);
     D[0]=ax+be;D[1]=be-ax;D[2]=sh+to*.5;D[3]=ax*A;return D;
   }
-  utilOf(i){const d=this.stress(i);const t=d[0]/this.ft[i],c=d[1]/this.fc[i],v=d[2]/this.fv[i];return Math.max(t,c,v,Math.max(t,0)*.7+v*.7);}
+  utilOf(i){const d=this.stress(i);const y=this.kind[i]>1?this.ks:1,t=d[0]/this.ft[i]*this.kt*y,c=d[1]/this.fc[i]*this.kc*y,v=d[2]/this.fv[i]*this.kv*y;return Math.max(t,c,v,Math.max(t,0)*.7+v*.7);}
+}
+/** Coarse correction for tall, stiff frames. Plain CG passes load from piece to piece and needs hundreds of rounds to notice that a whole tower is
+ *  tipping. Here blocks of the building (a storey high, a bay wide) also move as rigid bodies in a small exact solve, so tipping is seen at once. */
+export class Coarse{
+  constructor(S){this.S=S;this.agg=new Int32Array(S.maxN);this.dirty=true;this.n=0;}
+  build(nodes,nn,bonds,nb){
+    const S=this.S,c=S.c,agg=this.agg;let hy=3.6,hx=9,map;
+    for(let t=0;t<6;t++){map=new Map();for(let k=0;k<nn;k++){const i=nodes[k];if(S.fixed[i])continue;const key=(Math.floor(c[i*3+1]/hy)+8)*1e4+(Math.floor(c[i*3]/hx+.5)+50)*100+Math.floor(c[i*3+2]/hx+.5)+50;if(!map.has(key))map.set(key,0);}if(map.size<=120)break;hy*=1.35;hx*=1.15;}
+    const keys=[...map.keys()].sort((a,b)=>a-b);keys.forEach((k,i)=>map.set(k,i));const na=this.na=keys.length,N=this.n=na*6;if(!na)return;
+    const G=this.G=new Float64Array(na*3),W=new Float64Array(na);
+    for(let k=0;k<nn;k++){const i=nodes[k];if(S.fixed[i]){agg[i]=-1;continue;}const a=agg[i]=map.get((Math.floor(c[i*3+1]/hy)+8)*1e4+(Math.floor(c[i*3]/hx+.5)+50)*100+Math.floor(c[i*3+2]/hx+.5)+50);W[a]++;for(let d=0;d<3;d++)G[a*3+d]+=c[i*3+d];}
+    for(let a=0;a<na;a++)for(let d=0;d<3;d++)G[a*3+d]/=W[a];
+    const K=this.K&&this.K.length===N*N?this.K.fill(0):(this.K=new Float64Array(N*N)),g=S.g,Dm=new Float64Array(36),Ja=new Float64Array(36),Jb=new Float64Array(36),T=new Float64Array(36);
+    const J=(M,a,o)=>{M.fill(0);for(let d=0;d<6;d++)M[d*7]=1;const x=g[o+24]-G[a*3],y=g[o+25]-G[a*3+1],z=g[o+26]-G[a*3+2];M[4]=z;M[5]=-y;M[9]=-z;M[11]=x;M[15]=y;M[16]=-x;}; // u = t + r x contact
+    const add=(P,a,Q,b,sg)=>{for(let i=0;i<6;i++)for(let j=0;j<6;j++){let v=0;for(let k=0;k<6;k++)v+=Dm[i*6+k]*Q[k*6+j];T[i*6+j]=v;}for(let i=0;i<6;i++)for(let j=0;j<6;j++){let v=0;for(let k=0;k<6;k++)v+=P[k*6+i]*T[k*6+j];K[(a*6+i)*N+b*6+j]+=sg*v;}};
+    for(let k=0;k<nb;k++){const e=bonds[k];if(!S.on[e])continue;const a=agg[S.ba[e]],b=agg[S.bb[e]];if(a===b)continue;const o=e*27,s=S.sf[e],kn=g[o+15]*s,kt=g[o+16]*s;
+      for(let i=0;i<3;i++)for(let j=0;j<3;j++){Dm[i*6+j]=(i===j?kt:0)+(kn-kt)*g[o+i]*g[o+j];Dm[i*6+3+j]=Dm[(3+i)*6+j]=0;Dm[(3+i)*6+3+j]=s*(g[o+17]*g[o+3+i]*g[o+3+j]+g[o+18]*g[o+6+i]*g[o+6+j]+g[o+19]*g[o+i]*g[o+j]);}
+      if(a>=0){J(Ja,a,o);add(Ja,a,Ja,a,1);}if(b>=0){J(Jb,b,o);add(Jb,b,Jb,b,1);}if(a>=0&&b>=0)a>b?add(Ja,a,Jb,b,-1):add(Jb,b,Ja,a,-1);}
+    // Cholesky inside the envelope (blocks are ordered from the ground up, so the matrix is narrow)
+    const lo=this.lo=new Int32Array(N);for(let i=0;i<N;i++){let j=0;while(j<i&&K[i*N+j]===0)j++;lo[i]=j;K[i*N+i]=K[i*N+i]*(1+1e-7)+1e3;}
+    for(let i=0;i<N;i++){for(let j=lo[i];j<=i;j++){let v=K[i*N+j];for(let k=Math.max(lo[i],lo[j]);k<j;k++)v-=K[i*N+k]*K[j*N+k];if(i===j)K[i*N+i]=Math.sqrt(Math.max(v,1));else K[i*N+j]=v/K[j*N+j];}}
+    this.x=new Float64Array(N);this.dirty=false;
+  }
+  /** z += Z Kc^-1 Z' r */
+  add(nodes,nn,r,z){const{S,agg,G,K,lo,x}=this,N=this.n,c=S.c;if(!N)return;x.fill(0);
+    for(let k=0;k<nn;k++){const i=nodes[k],a=agg[i];if(a<0)continue;const o=i*6,q=a*6,X=c[i*3]-G[a*3],Y=c[i*3+1]-G[a*3+1],Z=c[i*3+2]-G[a*3+2],f=r[o],g=r[o+1],h=r[o+2];x[q]+=f;x[q+1]+=g;x[q+2]+=h;x[q+3]+=r[o+3]+Y*h-Z*g;x[q+4]+=r[o+4]+Z*f-X*h;x[q+5]+=r[o+5]+X*g-Y*f;}
+    for(let i=0;i<N;i++){let v=x[i];const w=i*N;for(let k=lo[i];k<i;k++)v-=K[w+k]*x[k];x[i]=v/K[w+i];}
+    for(let i=N-1;i>=0;i--){const w=i*N,v=x[i]/=K[w+i];for(let k=lo[i];k<i;k++)x[k]-=K[w+k]*v;}
+    for(let k=0;k<nn;k++){const i=nodes[k],a=agg[i];if(a<0)continue;const o=i*6,q=a*6,X=c[i*3]-G[a*3],Y=c[i*3+1]-G[a*3+1],Z=c[i*3+2]-G[a*3+2],A=x[q+3],B=x[q+4],C=x[q+5];z[o]+=x[q]+B*Z-C*Y;z[o+1]+=x[q+1]+C*X-A*Z;z[o+2]+=x[q+2]+A*Y-B*X;z[o+3]+=A;z[o+4]+=B;z[o+5]+=C;}}
 }
 export const D=new Float64Array(4);
 const T36=new Float64Array(36),T9=new Float64Array(9),T9b=new Float64Array(9),W=new Float64Array(72);

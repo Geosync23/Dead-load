@@ -1,8 +1,9 @@
 // Building definitions. Each returns structural elements (convex solids + fracture density), glass, decor and furniture.
+import {STEEL_BUILDINGS,STEEL_PAL,STEEL_MAKE} from './steelworks.js';
 import {buildHood} from './neighbours.js';
 import {MAT} from './const.js';
-import {box,hexa,voronoi,massProps,GeoWriter,rng} from './geom.js';
-const {EXT,INT,FLOOR,ROOF,CORE,ACC,FRAME,RAIL,WOOD,SIGN,BRICK}=MAT;
+import {box,hexa,clip,voronoi,massProps,GeoWriter,rng} from './geom.js';
+const {EXT,INT,FLOOR,ROOF,CORE,ACC,FRAME,RAIL,WOOD,SIGN,BRICK,STEEL}=MAT;
 export const BASE=.14; // top of the plinth
 
 export const BUILDINGS=[
@@ -28,7 +29,7 @@ const PAL={corner:{ext:0xb5684a,acc:0x2f5d62,int:0xece3d2},court:{ext:0xe3d6bd,a
  stack:{ext:0xc7b9a6,acc:0xc4452c,int:0xd9d2c4}};
 
 class Kit{
-  constructor(seed,q){this.r=rng(seed);this.q=q;this.el=[];this.panes=[];this.props=[];this.decor=[];this.floorsY=[];this.cols=[];}
+  constructor(seed,q){this.r=rng(seed);this.q=q;this.el=[];this.panes=[];this.props=[];this.decor=[];this.floorsY=[];this.cols=[];this.steel=[];}
   j(a){return(this.r()-.5)*2*a;}
   add(type,poly,sites,o={}){this.el.push({type,poly,sites,rho:2400,stiff:1,rebar:true,floor:0,...o});return this.el.length-1;}
   /** jittered grid of fracture sites in a box, cell ~ s */
@@ -40,6 +41,16 @@ class Kit{
       if(ok)out.push(p);}
     return out;
   }
+  // ---- steel: members are made of pieces about 1.3 m long; the renderer draws the real profile bending along them
+  member(kind,a,b,w,h,poly,o={}){const L=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]),n=Math.max(1,Math.round(L/(o.piece||1.3))),s=Array.from({length:n},(_,i)=>a.map((v,q)=>v+(b[q]-v)*(i+.5)/n));
+    const id=this.add(kind==='col'?'scol':kind==='plate'?'plate':'beam',poly,s,{rho:o.rho||1700,floor:o.floor||0,steel:true,...(o.e||{})});this.steel.push({kind,eid:id,a,b,w,h,up:kind==='col'?[0,0,1]:[0,1,0]});return id;}
+  /** steel column, w = outer size of the profile */
+  scol(x,z,y0,y1,w,o={}){const id=this.member('col',[x,y0,z],[x,y1,z],w,w,box(x-w/2,y0,z-w/2,x+w/2,y1,z+w/2,{all:STEEL}),o);this.cols.push({p:[x,y0,z],h:y1-y0,e:id,floor:o.floor||0});return id;}
+  /** steel beam along x or z between two points on its TOP edge line */
+  beam(p,q,o={}){const w=o.w||.26,h=o.h||.36,x=Math.abs(q[0]-p[0])>Math.abs(q[2]-p[2]),b=x?[Math.min(p[0],q[0]),p[1]-h,p[2]-w/2,Math.max(p[0],q[0]),p[1],p[2]+w/2]:[p[0]-w/2,p[1]-h,Math.min(p[2],q[2]),p[0]+w/2,p[1],Math.max(p[2],q[2])];
+    const c=p[1]-h/2,a=x?[b[0],c,p[2]]:[p[0],c,b[2]],e=x?[b[3],c,p[2]]:[p[0],c,b[5]];return this.member('beam',a,e,w,h,box(...b,{all:STEEL}),o);}
+  /** a bar between two points, held by whatever stands nearest to its ends */
+  brace(a,b,o={}){this.steel.push({kind:'brace',a,b,w:o.w||.16,h:o.w||.16,up:[0,1,0],floor:o.floor||0});}
   slab(x0,z0,x1,z1,top,t,o={}){
     const caps=(o.caps||[]).filter(c=>c[0]>x0&&c[0]<x1&&c[1]>z0&&c[1]<z1).map(c=>[c[0]+this.j(.05),top-t/2,c[1]+this.j(.05)]);
     // sites vary slightly in y so the crack planes are inclined rather than cookie-cutter vertical
@@ -383,16 +394,39 @@ stack(k){
 },
 };
 
+BUILDINGS.push(...STEEL_BUILDINGS);Object.assign(PAL,STEEL_PAL);Object.assign(MAKE,STEEL_MAKE);
+/** Turn a finished concrete design into a steel one: steel columns, a beam on every column line, braces where the design calls for a full frame. */
+function steelize(k,full){
+  const B=e=>{const m=e.bb||(e.bb=massProps(e.poly));return[...m.lo,...m.hi];},tops=new Map(),r=v=>Math.round(v*100)/100;
+  for(const c of k.cols){const e=k.el[c.e];if(e.type!=='col')continue;const b=B(e),w=b[3]-b[0],d=b[5]-b[2],n=Math.max(2,Math.round((b[4]-b[1])/1.25)),x=(b[0]+b[3])/2,z=(b[2]+b[5])/2;
+    Object.assign(e,{type:'scol',steel:true,rho:1700,poly:box(...b,{all:STEEL}),sites:Array.from({length:n},(_,i)=>[x,b[1]+(i+.5)*(b[4]-b[1])/n,z])});k.steel.push({kind:'col',eid:c.e,a:[x,b[1],z],b:[x,b[4],z],w,h:d,up:[0,0,1]});
+    const y=r(b[4]);if(!tops.has(y))tops.set(y,[]);tops.get(y).push({x,z,w,d,y0:b[1],y:b[4],f:c.floor});}
+  let xs=[1e9,-1e9],zs=[1e9,-1e9];for(const l of tops.values())for(const c of l){xs=[Math.min(xs[0],c.x),Math.max(xs[1],c.x)];zs=[Math.min(zs[0],c.z),Math.max(zs[1],c.z)];}
+  const solid=k.el.filter(e=>e.poly&&(e.type==='core'||e.type==='bridge')),hit=(b,e)=>{const q=B(e);return b[0]<q[3]-.01&&b[3]>q[0]+.01&&b[1]<q[4]-.01&&b[4]>q[1]+.01&&b[2]<q[5]-.01&&b[5]>q[2]+.01;},H=.34,W=.24;let nb=0;
+  for(const l of tops.values())for(const ax of[0,1]){const rows=new Map();for(const c of l){const q=r(ax?c.x:c.z),key=[...rows.keys()].find(v=>Math.abs(v-q)<.12)??q;if(!rows.has(key))rows.set(key,[]);rows.get(key).push(c);}
+      for(const row of rows.values()){row.sort((a,b)=>ax?a.z-b.z:a.x-b.x);for(let i=0;i+1<row.length;i++){const a=row[i],b=row[i+1],p=ax?a.z+a.d/2:a.x+a.w/2,q=ax?b.z-b.d/2:b.x-b.w/2,m=ax?a.x:a.z;if(q-p<.8||q-p>9.5||Math.abs(ax?a.x-b.x:a.z-b.z)>.05)continue;
+          const bb=ax?[m-W/2,a.y-H,p,m+W/2,a.y,q]:[p,a.y-H,m-W/2,q,a.y,m+W/2];if(solid.some(e=>hit(bb,e)))continue;
+          for(const e of k.el){if(!e.poly||e.steel||(e.type!=='wall'&&e.type!=='parapet'))continue;if(!hit(bb,e))continue;const g=B(e);if(g[1]>a.y-H-.08){e.poly=null;continue;}e.poly=clip(e.poly,0,1,0,a.y-H,CORE)||null;e.bb=null;if(e.poly)e.sites=e.sites.map(s=>[s[0],Math.min(s[1],a.y-H-.1),s[2]]);}
+          if(ax)k.beam([m,a.y,p],[m,a.y,q],{w:W,h:H,floor:a.f});else k.beam([p,a.y,m],[q,a.y,m],{w:W,h:H,floor:a.f});nb++;
+          const edge=ax?Math.abs(m-xs[0])<.6||Math.abs(m-xs[1])<.6:Math.abs(m-zs[0])<.6||Math.abs(m-zs[1])<.6;
+          if(full&&edge&&(a.f+i)%2===0){const lo=Math.max(a.y0,b.y0)+.15,hi=a.y-H,P=(u,y)=>ax?[m,y,u]:[u,y,m];k.brace(P(ax?a.z:a.x,lo),P(ax?b.z:b.x,hi),{floor:a.f});k.brace(P(ax?a.z:a.x,hi),P(ax?b.z:b.x,lo),{floor:a.f});}}}}
+  for(const[i,e]of k.el.entries()){if(!e.poly)continue;
+    if(e.type==='shell'){Object.assign(e,{type:'plate',steel:true,rho:1300});for(const f of e.poly.f)if(f.m===CORE||f.m===EXT)f.m=STEEL;}
+    if(e.type==='girder'){const b=B(e),x=b[3]-b[0]>b[5]-b[2],n=Math.round((x?b[3]-b[0]:b[5]-b[2])/1.5),y=(b[1]+b[4])/2,m=x?(b[2]+b[5])/2:(b[0]+b[3])/2;Object.assign(e,{type:'beam',steel:true,rho:1100,poly:box(...b,{all:STEEL}),sites:Array.from({length:n},(_,j)=>x?[b[0]+(j+.5)*(b[3]-b[0])/n,y,m]:[m,y,b[2]+(j+.5)*(b[5]-b[2])/n])});
+      k.steel.push({kind:'beam',eid:i,a:x?[b[0],y,m]:[m,y,b[2]],b:x?[b[3],y,m]:[m,y,b[5]],w:x?b[5]-b[2]:b[3]-b[0],h:b[4]-b[1],up:[0,1,0]});}}
+}
+/** buildings whose steel version is a braced frame rather than columns and beams only */
+const FULL=new Set(['spire','needle','exchange','gate','loop','crooked','twins']);
 /** Generate, fracture and package. Result: contract `built` payload plus .sim (elements and chunk polys) for the simulation. */
-export function buildBuilding(id,seed=1,quality='high',hood=true){
+export function buildBuilding(id,seed=1,quality='high',hood=true,mat='default'){
   const q={low:.62,med:.85,high:1.1}[quality]||1,k=new Kit(seed*7919+id.length*131+id.charCodeAt(0),q),meta=BUILDINGS.find(b=>b.id===id)||BUILDINGS[0];
-  MAKE[meta.id](k);
+  MAKE[meta.id](k);if(mat==='steel'&&!k.steel.length)steelize(k,FULL.has(meta.id));
   const chunks=[],w=new GeoWriter();
   let lx=1e9,hx=-1e9,lz=1e9,hz=-1e9,top=0;
-  for(const e of k.el){const m=massProps(e.poly);lx=Math.min(lx,m.lo[0]);hx=Math.max(hx,m.hi[0]);lz=Math.min(lz,m.lo[2]);hz=Math.max(hz,m.hi[2]);top=Math.max(top,m.hi[1]);}
+  for(const e of k.el){if(!e.poly)continue;const m=massProps(e.poly);lx=Math.min(lx,m.lo[0]);hx=Math.max(hx,m.hi[0]);lz=Math.min(lz,m.lo[2]);hz=Math.max(hz,m.hi[2]);top=Math.max(top,m.hi[1]);}
   // chunk 0: indestructible plinth
   const pl=box(lx-.35,-.3,lz-.35,hx+.35,BASE,hz+.35,{all:CORE,t:FLOOR});chunks.push({poly:pl,eid:-1,...massProps(pl)});w.poly(pl,0);
-  k.el.forEach((e,eid)=>{for(const p of voronoi(e.poly,e.sites)){const m=massProps(p);if(m.V<2e-4)continue;chunks.push({poly:p,eid,...m});w.poly(p,chunks.length-1);}});
+  k.el.forEach((e,eid)=>{if(!e.poly)return;for(const p of voronoi(e.poly,e.sites)){const m=massProps(p);if(m.V<2e-4)continue;chunks.push({poly:p,eid,...m});w.poly(p,chunks.length-1);}});
   // attach decor and glass to the nearest solid chunk
   const g=new Map(),S=2.2,key=(x,y,z)=>x*73856093^y*19349663^z*83492791;
   chunks.forEach((c,i)=>{if(!i)return;for(let x=Math.floor(c.lo[0]/S);x<=Math.floor(c.hi[0]/S);x++)for(let y=Math.floor(c.lo[1]/S);y<=Math.floor(c.hi[1]/S);y++)for(let z=Math.floor(c.lo[2]/S);z<=Math.floor(c.hi[2]/S);z++){const h=key(x,y,z);let a=g.get(h);if(!a)g.set(h,a=[]);a.push(i);}});
@@ -404,8 +438,12 @@ export function buildBuilding(id,seed=1,quality='high',hood=true){
   // decor that reuses a structural material id would vanish with the concrete; keep contract ids >=7 plus baked concrete trims
   const panes=k.panes.map((p,i)=>({id:i,cid:nearest([(p.c[0]+p.c[3])/2,p.c[1]-.05,(p.c[2]+p.c[5])/2],true),c:p.c,n:p.n}));
   let mass=0;const own=chunks.length;chunks.forEach((c,i)=>{if(i)mass+=c.V*k.el[c.eid].rho;});const nb=hood?buildHood(k.el,chunks):null;for(let i=own;i<chunks.length;i++)w.poly(chunks[i].poly,i);const geo=w.done();
+  // steel members: their pieces in order along the axis; braces find the piece nearest to each end
+  let steel=null;if(k.steel.length){const by=new Map();chunks.forEach((c,i)=>{if(i&&i<own&&k.el[c.eid].steel){let l=by.get(c.eid);if(!l)by.set(c.eid,l=[]);l.push(i);}});
+    const dist=(c,p)=>{let s=0;for(let q=0;q<3;q++)s+=Math.max(c.lo[q]-p[q],0,p[q]-c.hi[q])**2;return s;},near=p=>{let b=-1,bd=1.2;for(let i=1;i<own;i++){const c=chunks[i],t=k.el[c.eid];if(t.infill||t.type==='parapet')continue;const d=dist(c,p)+(t.steel?0:.05);if(d<bd){bd=d;b=i;}}return b;};
+    steel={members:[]};for(const m of k.steel){const u=m.b.map((v,q)=>v-m.a[q]),t=c=>c.c[0]*u[0]+c.c[1]*u[1]+c.c[2]*u[2];let cids;if(m.kind==='brace'){const p=near(m.a),q=near(m.b);if(p<0||q<0||p===q)continue;cids=[p,q];}else cids=(by.get(m.eid)||[]).sort((p,q)=>t(chunks[p])-t(chunks[q]));if(cids.length)steel.members.push({id:steel.members.length,kind:m.kind,cids,a:m.a,b:m.b,w:m.w,h:m.h,up:m.up});}}
   const cols=k.cols.filter(c=>c.floor<90);
-  return{type:'built',narrow:Uint8Array.from(chunks,c=>c.eid<0||/slab|roof|balcony/.test(k.el[c.eid].type)?1:0),info:{...meta,height:top,footprint:[hx-lx,hz-lz],mass,palette:PAL[meta.id],chunks:own},hood:nb,geo,chunkCount:chunks.length,panes,
+  return{type:'built',steel,mat,narrow:Uint8Array.from(chunks,c=>c.eid<0||/slab|roof|balcony/.test(k.el[c.eid].type)?1:0),info:{...meta,height:top,footprint:[hx-lx,hz-lz],mass,palette:PAL[meta.id],chunks:own},hood:nb,geo,chunkCount:chunks.length,panes,
     props:k.props.map((p,i)=>({id:i,slot:i+1,...p})),floorsY:k.floorsY,columns:cols.map(c=>({p:c.p,h:c.h,load:0})),
     sim:{chunks,elements:k.el,cols}};
 }

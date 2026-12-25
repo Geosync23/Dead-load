@@ -55,7 +55,7 @@ Geometry batch: `{pos f32x3, nrm i8x3, mat u8, cid u16, idx u32}`, flat shaded. 
 **Others**: `ack`, `tape`, `arrived`, `replayEnd`, `drift`, `warn`, `error`. Messages carry the `token` of the build they belong to; old ones are ignored.
 
 ## Events (`{e: ...}`, positions in world space)
-`impact` `dust` `powder` `crack` `creak` `glass` `blast` `hit` `miss` `cut` `rebar` `rebarSnap` `steelBend` `steelTear` `clang` `slam` `lance` `splash` `bucketIn` `bucketTip` `bucketOut` `ball` `ballGone` `propBreak` `thingBreak` `hood` `c4` `c4g` `c4off` `c4ghost` `boomGroup` `winchOn` `tips` `pick` `down` `settled` `note`
+`impact` `dust` `powder` `crack` `creak` `glass` `blast` `hit` `miss` `cut` `rebar` `rebarSnap` `steelBend` `steelTear` `clang` `slam` `lance` `splash` `bucketIn` `bucketTip` `bucketOut` `ball` `ballGone` `propBreak` `propWreck` `thingBreak` (`live`: dented but still a body) `hood` `c4` `c4g` `c4off` `c4ghost` `boomGroup` `winchOn` `tips` `pick` `down` `settled` `note`
 At most about 420 per step; events with an `id` or `list` always get through. Field details: `history/architecture*.md`.
 
 ## Commands (`host.send({c: ...})`)

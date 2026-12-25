@@ -4,7 +4,7 @@
 import {Sim,ready} from './sim.js';
 import {cleanPhysics} from '../shared/physics.js';
 import {Recorder,checkTape,QUIET,SIM_BUILD} from './tape.js';
-const KEEP=new Set(['glass','c4','c4off','c4g','ball','ballGone','rebar','rebarSnap','cut','propBreak','winchOn','down']); // what the picture still needs after rushing past it
+const KEEP=new Set(['glass','c4','c4off','c4g','ball','ballGone','rebar','rebarSnap','cut','propBreak','propWreck','thingBreak','winchOn','down']); // what the picture still needs after rushing past it
 export class Loop{
   constructor(post){this.post=post;this.sim=null;this.scale=1;this.acc=0;this.last=0;this.q=[];this.err=0;this.mode='live';this.ff=0;}
   drop(){const s=this.sim;this.sim=null;s?.dispose();}

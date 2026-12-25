@@ -92,7 +92,8 @@ export function createFX(world) {
       case 'impact': if (ev.m === 'steel') { const f = ev.f ?? .3; if (f > .12) { sparks(ev.p, 4 + f * 18, 3 + f * 6, null, 1.1); if (R() < f) scraps(ev.p, 4, .3, 1.5, .05, SCALE, [0, 0, 0], .5); } if (ev.p[1] < 2.5) groundE += f * .5; if (f > .5 && jolt > 0) { jolt -= f * .06; addShake(f * .06, ev.p); } break; } cell(ev.p, ev.m === 'ball' ? K_BALL : K_IMP, ev.f ?? .3); if (ev.p[1] < 2.5) groundE += (ev.f || 0) * (ev.m === 'prop' ? .2 : 1); break;
       case 'creak': puff(ev.p, .5 * (ev.f ?? .5), .3, .15, .22, .2, 1.6, .4, null, { vy: -.7, buoy: -.5 }); break; // grit trickling from a joint
       case 'glass': { const i = world.paneInfo && world.paneInfo(ev.id); if (i && i.c) glass.shatter(i.c, ev.p, ev.v, ev.imp); break; }
-      case 'blast': blasts.push(ev); break;
+      case 'blast': if (ev.fuel) fuel(ev); else blasts.push(ev); break;
+      case 'propWreck': thing('car', ev.p, ev.v || [0, 0, 0]); break;
       case 'lance': lance(ev); break;
       case 'slam': { const k = ev.k ?? .5, p = ev.p; groundRing(p[0], p[2], 4 + k * 6, 8 + k * 12, 14 + k * 16, 1.8 + k * 1.8, .5 + k * .2); glow.add(GROUND, p[0], .25, p[2], 0, 0, 0, 5, .9, .8, .65, .5, 26 + k * 20); chips([p[0], .3, p[2]], 30 * k, 9, .1, null, 1.3); addShake(.3 + k * .6, p); groundE += k * 5; break; }
       case 'steelBend': if (ev.p) { scraps(ev.p, 5, .3, .9, .05, SCALE, [0, 0, 0], .3); if (R() < .5) sparks(ev.p, 4, 2.4, null, .8); } break;
@@ -149,7 +150,7 @@ export function createFX(world) {
       case 'car': case 'van': { const c = [CAR[(Math.abs(p[0] * 7 + p[2] * 3) | 0) % 4], [.09, .09, .1]]; glint(p, 30, v); scraps(p, 26, .9, 3.2, .09, [[.7, .85, .88], [.8, .9, .92]], v); scraps(p, 12, .9, 2.6, .13, c, v); sparks(p, 16, 6, null, 1); puff(p, 3, .8, 1, .5, .8, 1.5, .45); addShake(.12, p); break; }
       case 'tree': scraps([p[0], p[1] + 1, p[2]], 90, 1.5, 2.4, .1, LEAF, v, .8); scraps(p, 10, .4, 2, .1, [[.36, .25, .16], [.5, .38, .25]], v); puff(p, 1.5, .8, .6, .5, .7, 1.4, .25); break;
       case 'lamp': sparks([p[0], p[1] * 1.6, p[2]], 34, 7, null, 1.5); glow.add(FLASH, p[0], p[1] * 1.6, p[2], 0, 0, 0, 1.2, 6, 4.5, 2.2, .14, 3); glint(p, 10, v); break;
-      case 'pump': fires.push({ p: [p[0], .3, p[2]], t: 11, e: 0 }); if (fires.length > 4) fires.shift(); scraps(p, 18, .5, 6, .12, [[.75, .2, .1], [.8, .78, .72], [.1, .1, .1]], v, 1.6); sparks(p, 30, 10, null, 1.6); break;
+      case 'pump': scraps(p, 18, .5, 6, .12, [[.75, .2, .1], [.8, .78, .72], [.1, .1, .1]], v, 1.6); sparks(p, 30, 10, null, 1.6); break;
       case 'stall': scraps(p, 34, 1.1, 2.6, .12, [[.8, .3, .18], [.85, .82, .74], [.2, .5, .45], [.55, .4, .25]], v); puff(p, 2, .8, .7, .5, .7, 1.4, .3); break;
       case 'fence': scraps(p, 16, .9, 2.4, .1, [[.85, .28, .1], [.85, .83, .78]], v); sparks(p, 5, 4, null, .8); break;
       case 'digger': case 'hut': case 'sign': scraps(p, 22, 1, 2.8, .12, [[.8, .55, .1], [.2, .2, .2], [.6, .6, .58]], v); sparks(p, 22, 6, null, 1.1); puff(p, 3, .9, 1, .6, .9, 1.6, .42); break;
@@ -159,9 +160,9 @@ export function createFX(world) {
   /** burning fuel where a pump stood: short flames, black smoke leaning away, light on everything near */
   function burn(dt) {
     for (let i = fires.length - 1; i >= 0; i--) {
-      const f = fires[i], k = Math.min(1, f.t / 4); if ((f.t -= dt) <= 0) { fires.splice(i, 1); continue; } if (camDist(f.p) > 260) continue; f.e += dt * (9 + 9 * T.k);
-      while (f.e > 1) { f.e--; const q = [f.p[0] + S() * 1.1 * k, .4, f.p[2] + S() * 1.1 * k];
-        smoke.add(q[0], q[1], q[2], S() * .5, rr(2, 4) * (.5 + .5 * k), S() * .5, rr(.45, .85) * (.5 + .5 * k), .7, rr(.45, .8), .9, CHAR, 1.4, 1.5, 1.05, 0, .04);
+      const f = fires[i], k = Math.min(1, f.t / 4); if ((f.t -= dt) <= 0) { fires.splice(i, 1); continue; } if (camDist(f.p) > 260) continue; f.e += dt * (9 + 9 * T.k) * Math.min(3, f.w || 1);
+      while (f.e > 1) { f.e--; const w = f.w || 1, h = w > 1 ? Math.floor(R() * 4) * 1.7 + f.p[0] : 0, wide = w > 1 ? 1.7 : 1, q = [f.p[0] + S() * .9 * k + (w > 1 ? Math.cos(h) * w : 0), .4, f.p[2] + S() * .9 * k + (w > 1 ? Math.sin(h) * w : 0)]; // a big fire burns in a few places, not as scattered dots
+        smoke.add(q[0], q[1], q[2], S() * .5, rr(2, 4) * (.5 + .5 * k), S() * .5, rr(.45, .85) * (.5 + .5 * k) * wide, .7 * wide, rr(.45, .8), .9, CHAR, 1.4, 1.5, 1.05, 0, .04);
         if (R() < .32) smoke.add(q[0], 2.6 * k + .8, q[2], .5 + S() * .3, rr(1.6, 2.6), S() * .4, .9 * k + .3, 1.2, rr(2.2, 3.6), .55, SOOT, .7, .5, 0, 0, .25);
         if (R() < .3) glow.add(FLASH, q[0], .8, q[2], 0, 0, 0, 2.6 * k, 1.5, .62, .16, .2); if (R() < .25) sparks(q, 1, 3, [0, 1, 0], 1); }
       if (volume.active && R() < dt * 9) volume.flash([f.p[0], 1.2, f.p[2]], .45 * k);
@@ -201,6 +202,25 @@ export function createFX(world) {
     chips(p, 60 * crowd * Math.min(1.6, q), 11 + 8 * k, .085, null, 1.3);
     if (p[1] < 9) groundRing(p[0], p[2], r * .5, 9 * q + 4, 12 * crowd, r * .5, .55);
     addShake((.55 + k * .8) * crowd, p);
+  }
+  /** Petrol. A wide, rolling fireball that climbs and turns to black smoke, burning scraps on long arcs, and a fire that stays. Drawn with the same
+   *  puffs as everything else, so with volumetric smoke switched on it is a real volume. */
+  const trails = [];
+  function fuel(ev) {
+    const p = ev.p, big = ev.fuel > 1, r = ev.r || 7; idle = 0; volume.flash([p[0], p[1] + r * .4, p[2]], big ? 2.4 : 1.4);
+    glow.add(FLASH, p[0], p[1] + 1, p[2], 0, 0, 0, r * 2.2, 11, 7, 3, .16, r * 7); glow.add(FLASH, p[0], p[1] + r * .4, p[2], 0, 2, 0, r * 1.5, 6, 2.6, .7, big ? 1.1 : .6, r * .6);
+    glow.add(RING, p[0], p[1] + .5, p[2], 0, 0, 0, r * .4, 1.3, 1, .7, .42, r * 8); glow.add(GROUND, p[0], .14, p[2], 0, 0, 0, r * .5, .9, .6, .35, .8, r * 8); groundRing(p[0], p[2], r * .5, r * 1.5, 16 + r, r * .32, .6);
+    const n = Math.round((big ? 58 : 24) * (.5 + .5 * T.k)); // the ball: hot inside, rolling outwards and up
+    for (let i = 0; i < n; i++) { const a = R() * 6.283, u = Math.sqrt(R()), v = (big ? 11 : 8) * u, up = rr(3, big ? 15 : 9) * (1.15 - u * .7); smoke.add(p[0] + Math.cos(a) * u * r * .25, p[1] + R() * r * .2, p[2] + Math.sin(a) * u * r * .25, Math.cos(a) * v, up, Math.sin(a) * v, r * rr(.13, .24), r * rr(.16, .3), rr(1.5, big ? 3.6 : 2.4), .97, CHAR, 1.9, 1.7, rr(1.9, 2.7), 0, .02); }
+    for (let i = 0; i < n * .5; i++) { const a = R() * 6.283, v = rr(1, 5); smoke.add(p[0] + S() * r * .3, p[1] + rr(.1, .5) * r, p[2] + S() * r * .3, Math.cos(a) * v, rr(3, 9), Math.sin(a) * v, r * rr(.12, .22), r * rr(.16, .28), rr(3.5, big ? 8 : 5), .7, SOOT, 1.1, .9, 0, 0, .12); }
+    sparks(p, big ? 130 : 60, big ? 26 : 17, null, 2.2); chips(p, big ? 90 : 40, big ? 19 : 13, .1, null, 1.5); addShake(big ? 1.1 : .6, p); groundE += big ? 8 : 3;
+    for (let i = 0; i < Math.round((big ? 16 : 5) * (.6 + .4 * T.k)); i++) { const a = R() * 6.283, v = rr(7, big ? 20 : 12); trails.push({ p: [p[0], p[1] + 1, p[2]], v: [Math.cos(a) * v, rr(9, big ? 23 : 14), Math.sin(a) * v], t: rr(2.4, 4.5), e: R() }); }
+    fires.push({ p: [p[0], .3, p[2]], t: big ? 26 : 13, e: 0, w: big ? 3.2 : 1 }); if (fires.length > 5) fires.shift();
+  }
+  /** burning scraps drag fire and smoke behind them and go on burning for a moment where they land */
+  function fly(dt) {
+    for (let i = trails.length - 1; i >= 0; i--) { const q = trails[i]; if ((q.t -= dt) <= 0) { trails.splice(i, 1); continue; } if (q.p[1] > .25 || q.v[1] > 0) { q.v[1] -= 9.8 * dt; for (let k = 0; k < 3; k++) q.p[k] += q.v[k] * dt; if (q.p[1] < .2) { q.p[1] = .2; q.v = [0, 0, 0]; sparks(q.p, 8, 4, null, 1); } }
+      q.e += dt * 26 * (.5 + .5 * T.k); while (q.e > 1) { q.e--; const l = q.v[1] ? 1 : .6; smoke.add(q.p[0], q.p[1], q.p[2], q.v[0] * .15 + S() * .4, q.v[1] * .1 + 1, q.v[2] * .15 + S() * .4, rr(.22, .45) * l, .7, rr(.4, .8), .9, CHAR, 1.6, 1, 1.7, 0, .03); if (R() < .35) smoke.add(q.p[0], q.p[1], q.p[2], S() * .4, .8, S() * .4, .3, .9, rr(1.4, 2.6), .45, SOOT, 1, .4, 0, 0, .15); } }
   }
   /** smoke kicked up around the muzzle, just below the lens */
   function muzzle(o, d) {
@@ -284,7 +304,7 @@ export function createFX(world) {
       tokens = Math.min(T.rate * .6, tokens + T.rate * dt); jolt = Math.min(.5, jolt + dt * .45); readSun(); idle += dt * Math.max(.4, scale); big *= Math.exp(-dt * 1.3); smoke.hurry = 1 + Math.min(2.2, Math.max(0, idle - 1.6) * .7) * Math.min(1, Math.max(0, smoke.n - 40) / 90); // the air clears within a few seconds of the last strong event
       dim += (dimTo - dim) * Math.min(1, dt * 7); smoke.uni.uTone.value = .45 + .55 * dim; smoke.uni.dim.value = glass.uni.dim.value = dim;
       const t = dt * Math.max(0, scale === 0 ? 0 : .25 + scale * .75); // dust runs a touch quicker than slow-mo concrete
-      recent *= Math.exp(-dt * 1.6); flushBlasts(); quakeDust(t); if (t > 0) burn(t); flush(); collapseDust(t); time += t;
+      recent *= Math.exp(-dt * 1.6); flushBlasts(); quakeDust(t); if (t > 0) { burn(t); fly(t); } flush(); collapseDust(t); time += t;
       const cam = world.three.camera; cam.updateMatrixWorld();
       if (t > 0) for (let n = Math.ceil(t / .05), i = 0; i < n; i++) { crumbs.update(t / n); glass.update(t / n); glow.update(t / n); }
       smoke.update(t, cam, time); smoke.uni.uVol.value = volume.cards ? 0 : 1; volume.update(t, dim);
@@ -293,7 +313,7 @@ export function createFX(world) {
       calm = Math.min(1, calm + dt * .22);
       if (shake > .012 && world.shake) { const hit = Math.min(1, shake), out = hit * (hit > .35 ? .3 + .7 * calm : calm * calm) * shakeAmount, now = world.shaking || 0; calm = Math.max(0, calm - hit * .55); if (out > now) world.shake(out - now); } shake = 0;
     },
-    clear() { cells.clear(); fires.length = 0; blasts.length = 0; quake = null; groundE = 0; shake = 0; smoke.clear(); glow.clear(); crumbs.clear(); glass.clear(); },
+    clear() { cells.clear(); fires.length = 0; trails.length = 0; blasts.length = 0; quake = null; groundE = 0; shake = 0; smoke.clear(); glow.clear(); crumbs.clear(); glass.clear(); },
     get counts() { return { smoke: smoke.n, idle, fill: smoke.fill, glow: glow.n, crumbs: crumbs.count, glass: glass.count, moving: crumbs.act.length + glass.act.length }; },
   };
   api.setQuality('high');

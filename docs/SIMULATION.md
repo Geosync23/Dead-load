@@ -49,6 +49,11 @@ One wobbling piece keeps a whole heap awake in a physics engine. So:
 - `calmT` counts quiet steps; dust fades with it. When nothing moves at all the sim is `still` and stops stepping.
 - Tests that act on the sim directly must reset this: `m.touched = true; m.still = false; m.rested = 0; m.calmT = 0`.
 
+## Furniture, cars, petrol
+- Furniture (`prop`) breaks and disappears when hit hard. **Cars, vans and the digger never do** (`metal`): `crumple` lowers their colliders once, the renderer dents them, and they stay solid bodies. Owner's rule: nothing solid may lose its collision while it is visible.
+- Props start asleep. `footing` checks a few of them per step with a short ray and wakes those whose floor has gone; without it they hang in the air.
+- A pump calls `fuel`: a blast per pump, then once per site the underground tank, 0.8 s later, about twice as wide. Both are ordinary `blast` events with `fuel` 1 or 2.
+
 ## Glass
 `glaze` finds the structural pieces at the four corners of each pane and gives the pane its own limit from a hash of its position (no random call). `rack` breaks it when those pieces move apart relative to each other. Moving along with a floor does no harm. Blasts, hits and falling parts break glass directly.
 

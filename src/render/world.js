@@ -90,6 +90,7 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
         case 'ball': (ev.kind === 'weight' ? weights : balls).add(ev); break;
         case 'ballGone': balls.remove(ev.id); weights.remove(ev.id); break;
         case 'propBreak': props.hide(ev.id); shadowDirty = true; break;
+        case 'propWreck': props.wreck(ev.id); shadowDirty = true; break;
         case 'c4': charges.add(ev); break;
         case 'c4g': charges.regroup(ev.id, ev.g); break;
         case 'c4ghost': charges.ghost(ev.list || [], ev.g); break;

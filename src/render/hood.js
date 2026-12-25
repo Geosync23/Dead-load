@@ -126,6 +126,14 @@ export function createHood(scene, city, chunks, rebake) {
     pos.addUpdateRange(a * 3, (b - a) * 3); H.addUpdateRange(a * 4, (b - a) * 4); N.addUpdateRange(a * 4, (b - a) * 4); pos.needsUpdate = H.needsUpdate = N.needsUpdate = true; t.dead = true; moved = true;
   }
 
+  /** cars and the digger: crushed too, but they keep their body and go on tumbling */
+  function dent(id) {
+    const i = things.findIndex(q => q.id === id); if (i < 0 || things[i].dent) return; stir(i); things[i].dent = true; const [a, b] = ranges.get(i), G = awake.geometry, pos = G.attributes.position, H = G.attributes.aH; let y0 = 1e9, y1 = -1e9;
+    for (let v = a; v < b; v++) { y0 = Math.min(y0, pos.array[v * 3 + 1]); y1 = Math.max(y1, pos.array[v * 3 + 1]); } const h = y1 - y0;
+    for (let v = a; v < b; v++) { const x = pos.array[v * 3], y = (pos.array[v * 3 + 1] - y0) / h, z = pos.array[v * 3 + 2], j = Math.sin(x * 5.3 + z * 3.7), k = Math.sin(z * 4.9 - x * 6.1 + y * 5); pos.array[v * 3] = x + j * .07; pos.array[v * 3 + 1] = y0 + h * Math.max(0, (y < .5 ? y * .86 : .43 + (y - .5) * .36) + j * k * .045); pos.array[v * 3 + 2] = z + k * .07; H.array[v * 4 + 3] = 2; }
+    pos.addUpdateRange(a * 3, (b - a) * 3); H.addUpdateRange(a * 4, (b - a) * 4); pos.needsUpdate = H.needsUpdate = true; moved = true;
+  }
+
   return {
     asleep, awake, on, extent, get tris() { return ni / 3; }, get pending() { return jobs.length; }, prepare: k => prepare(k),
     /** a new level: everything stands again */
@@ -135,7 +143,7 @@ export function createHood(scene, city, chunks, rebake) {
       if (built) built.cuts.forEach((c, k) => U.uCell.value[k].set(c.x[0], c.x[1] - c.x[0], c.z[0], c.z[1] - c.z[0]));
       things = (built?.things || []).map(t => ({ ...t, on: false, dead: false, pose: [0, 0, 0, 1, 0, 0, 0] })); jobs = built ? HOOD.structures.map((_, k) => k) : []; clock = 0;
     },
-    event(ev) { if (!built) return; if (ev.e === 'hood' && ev.on !== false) wake(typeof ev.id === 'number' ? ev.id : HOOD.structures.findIndex(q => q.id === ev.id)); else if (ev.e === 'thingBreak') crush(ev.id, ev.p); },
+    event(ev) { if (!built) return; if (ev.e === 'hood' && ev.on !== false) wake(typeof ev.id === 'number' ? ev.id : HOOD.structures.findIndex(q => q.id === ev.id)); else if (ev.e === 'thingBreak') ev.live ? dent(ev.id) : crush(ev.id, ev.p); },
     /** things have no wake-up event: the first real movement of their slot swaps them over */
     bodies(b) { for (let i = 0; i < things.length; i++) { const t = things[i]; if (t.dead) continue; const o = t.slot * 8; if (b[o + 7] < 0.5) continue; if (!t.on && Math.abs(b[o + 4]) + Math.abs(b[o + 5]) + Math.abs(b[o + 6]) < 0.004 && Math.abs(b[o]) + Math.abs(b[o + 1]) + Math.abs(b[o + 2]) < 0.0015) continue; if (!t.on) stir(i); for (let k = 0; k < 7; k++) t.pose[k] = b[o + k]; } },
     /** sink of the houses between camera and plot, same formula as the city shader, for their chunks */

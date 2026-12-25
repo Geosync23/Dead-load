@@ -126,9 +126,9 @@ export class Sim{
   /** neighbours that have come to terms with what happened go back to sleep */
   lull(){if(this.calmT<240||this.over&&this.calmT<900||this.gear.shaking)return;let c=false;for(const h of this.hood)if(h.on&&this.n-h.t>240){h.on=false;c=true;}if(c)this.lists();}
   addThing(t){const s=this.newSlot('prop');if(s<0)return-1;const rb=this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()),hy=Math.sin(t.yaw/2),hw=Math.cos(t.yaw/2),[w,h,d]=t.s,p=t.p,y0=p[1]-h/2,slim=t.type==='tree'||t.type==='lamp'||t.type==='sign',ps=slim?[Math.min(w,.5),h,Math.min(d,.5)]:t.s.slice();
-    const co=(desc,x,y,z,m)=>{const c=this.world.createCollider(desc.setTranslation(x,y,z).setRotation({x:0,y:hy,z:0,w:hw}).setMass(m).setFriction(.6).setCollisionGroups(GROUPS.prop).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(9000),rb);this.byHandle.set(c.handle,-s);};
+    const co=(desc,x,y,z,m)=>{const c=this.world.createCollider(desc.setTranslation(x,y,z).setRotation({x:0,y:hy,z:0,w:hw}).setMass(m).setFriction(.6).setCollisionGroups(t.type==="car"||t.type==="van"||t.type==="digger"?GROUPS.big:GROUPS.prop).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(9000),rb);this.byHandle.set(c.handle,-s);};
     if(t.type==='tree'){const r=Math.min(w,d)*.42;co(RAPIER.ColliderDesc.cuboid(.2,(h-r)/2,.2),p[0],y0+(h-r)/2,p[2],t.mass*.6);co(RAPIER.ColliderDesc.ball(r),p[0],y0+h-r,p[2],t.mass*.4);}else co(RAPIER.ColliderDesc.cuboid(ps[0]/2,h/2,ps[2]/2),p[0],p[1],p[2],t.mass);
-    Object.assign(this.slots[s],{rb,prop:{id:t.id,type:t.type,p:p.slice(),s:ps,yaw:t.yaw},thing:true,pmass:t.mass,mass:t.mass,asleep:true,frozen:true,fid:0,cw:p.slice(),cap:TOUGH[t.type]||1e5});return s;}
+    Object.assign(this.slots[s],{rb,prop:{id:t.id,type:t.type,p:p.slice(),s:ps,yaw:t.yaw},thing:true,metal:t.type==='car'||t.type==='van'||t.type==='digger',pmass:t.mass,mass:t.mass,asleep:true,frozen:true,fid:0,cw:p.slice(),cap:TOUGH[t.type]||1e5});return s;}
   placeProp(p){
     const h=new RAPIER.Cuboid(p.s[0]/2,p.s[1]/2-.03,p.s[2]/2),y=Math.sin(p.yaw/2),q={x:0,y,z:0,w:Math.cos(p.yaw/2)},p0=p.p.slice();
     for(const[dx,dz]of[[0,0],[.45,0],[-.45,0],[0,.45],[0,-.45],[.7,.5],[-.7,-.5],[.7,-.5],[-.7,.5]]){p.p=[p0[0]+dx,p0[1]+.02,p0[2]+dz];if(!this.world.intersectionWithShape({x:p.p[0],y:p.p[1],z:p.p[2]},q,h)){this.addProp(p);return true;}}
@@ -137,8 +137,8 @@ export class Sim{
   addProp(p){
     const s=this.newSlot('prop');if(s<0)return;const H={tank:9000,car:1300,planter:300,lamp:120,ac:500,fridge:90,bed:80,sofa:70,bath:220}[p.type]||40;
     const rb=this.world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setLinearDamping(.1).setAngularDamping(.4).setSleeping(true)),hy=Math.sin(p.yaw/2),hw=Math.cos(p.yaw/2);
-    const c=this.world.createCollider(RAPIER.ColliderDesc.cuboid(p.s[0]/2*.94,p.s[1]/2,p.s[2]/2*.94).setTranslation(...p.p).setRotation({x:0,y:hy,z:0,w:hw}).setMass(H).setFriction(.6).setCollisionGroups(GROUPS.prop).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(9000),rb);
-    const r=this.slots[s];Object.assign(r,{rb,prop:p,pmass:H,asleep:true,cap:p.type==='tank'?9e5:3.2e4+H*60});p.slot=s;this.byHandle.set(c.handle,-s);
+    const c=this.world.createCollider(RAPIER.ColliderDesc.cuboid(p.s[0]/2*.94,p.s[1]/2,p.s[2]/2*.94).setTranslation(...p.p).setRotation({x:0,y:hy,z:0,w:hw}).setMass(H).setFriction(.6).setCollisionGroups(p.type==='car'?GROUPS.big:GROUPS.prop).setActiveEvents(RAPIER.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(9000),rb);
+    const r=this.slots[s];Object.assign(r,{rb,prop:p,pmass:H,metal:p.type==='car',asleep:true,cap:p.type==='tank'?9e5:3.2e4+H*60});p.slot=s;this.byHandle.set(c.handle,-s);
   }
   newSlot(kind){let s=this.freeSlots.pop();if(s===undefined){if(this.slotHi>=MAX_SLOTS)return -1;s=this.slotHi++;}this.slots[s]={kind,rb:null,nodes:[],q:[0,0,0,1],t:[0,0,0],v:[0,0,0],w:[0,0,0],slow:0,asleep:false,hot:0};return s;}
   dropSlot(s){const r=this.slots[s];if(!r)return;if(r.kind==='prop')this.release(-s);if(r.rb)this.world.removeRigidBody(r.rb);this.slots[s]=null;this.freeSlots.push(s);}
@@ -326,7 +326,7 @@ export class Sim{
   shock(p,R,k,dir,sp,more=0){
     const S=this.S,hit=[];for(let s=0;s<this.slotHi;s++){const r=this.slots[s];if(!r)continue;
       if(r.kind==='isl'||s===0)for(const i of r.nodes){if(!i)continue;this.nodePos(i,T);const x=T[0]-p[0],y=T[1]-p[1],z=T[2]-p[2],e=Math.cbrt(S.vol[i])*.45,dist=Math.max(0,Math.hypot(x,y,z)-e);if(dist<R)hit.push([dist,i,x,y,z]);}
-      else if(r.kind==='prop'){const w=this.toWorld(s,...r.prop.p),x=w[0]-p[0],y=w[1]-p[1],z=w[2]-p[2],l=Math.hypot(x,y,z)||1;if(l<R*1.7){const f=(1-l/(R*1.7));if(f>.45&&this.rnd()<f+.2)this.breakProp(s,[x/l*8*f,4*f,z/l*8*f]);else this.thaw(s),r.kick=this.n,r.rb.setLinvel({x:x/l*sp*f*.7,y:y/l*sp*f*.4+3*f,z:z/l*sp*f*.7},true);}}
+      else if(r.kind==='prop'){const w=this.toWorld(s,...r.prop.p),x=w[0]-p[0],y=w[1]-p[1],z=w[2]-p[2],l=Math.hypot(x,y,z)||1;if(l<R*1.7){const f=(1-l/(R*1.7));if(f>.45&&this.rnd()<f+.2)this.breakProp(s,r.metal?[x/l*sp*f*.6,sp*f*.4+2,z/l*sp*f*.6]:[x/l*8*f,4*f,z/l*8*f]);else this.thaw(s),r.kick=this.n,r.rb.setLinvel({x:x/l*sp*f*.7,y:y/l*sp*f*.4+3*f,z:z/l*sp*f*.7},true);}}
     }
     hit.sort((a,b)=>a[0]-b[0]);let budget=more>40?6:more>12?13:26;const crowd=this.awake>this.q.awake*1.4;
     const push=(i,x,y,z,f)=>{const l=Math.hypot(x,y,z)||1,j=()=>this.rand(.6,1.2);let v=[x/l*sp*f*j(),y/l*sp*f*j()+sp*f*.12,z/l*sp*f*j()];if(dir)v=v.map((q,a)=>q*.35+dir[a]*sp*f*j());this.impulses.push({i,v});};
@@ -405,7 +405,15 @@ export class Sim{
       const acc=130*DT;let dv=[a[0]-v[0],a[1]-v[1]+G*DT,a[2]-v[2]];l=Math.hypot(...dv);if(l>acc)dv=dv.map(x=>x*acc/l);r.rb.setLinvel({x:v[0]+dv[0],y:v[1]+dv[1],z:v[2]+dv[2]},true);h[0]+=(p[0]-h[0])*.05;h[2]+=(p[2]-h[2])*.05;}
     else{const dx=p[0]-h[0],dy=p[1]-h[1],dz=p[2]-h[2],l=Math.hypot(dx,dy,dz);if(l>k.L){const n=[dx/l,dy/l,dz/l],vn=v[0]*n[0]+v[1]*n[1]+(v[2]*n[2])-G*DT*n[1],b=Math.min(3,(l-k.L)*8);if(vn>-b){const c=vn+b;r.rb.setLinvel({x:v[0]-n[0]*c,y:v[1]-n[1]*c,z:v[2]-n[2]*c},true);}}}
   }
-  breakProp(s,v){const r=this.slots[s];if(!r||r.kind!=='prop')return;const p=this.toWorld(s,...r.prop.p);if(r.thing){if(!r.met)this.hoodThings++;if(r.prop.type==='pump')this.at(.12,()=>{this.emit({e:'blast',p,r:4.5,k:.8});this.shock(p,4.2,1.05,null,15);});}this.emit({e:r.thing?'thingBreak':'propBreak',id:r.prop.id,p,v:v||r.v.slice()});this.byHandle.forEach((q,k)=>{if(q===-s)this.byHandle.delete(k);});this.dropSlot(s);}
+  /** Cars are never deleted: a hard hit crushes them, and what is left stays solid and part of the chaos. */
+  crumple(s,r,v){const p=this.toWorld(s,...r.prop.p);this.thaw(s);
+    if(!r.wrecked){r.wrecked=true;if(r.thing&&!r.met){r.met=true;this.hoodThings++;}for(let k=0;k<r.rb.numColliders();k++){const c=r.rb.collider(k),h=c.halfExtents();if(!h)continue;const t=c.translationWrtParent?.()||c.translation(),d=h.y*.36;c.setHalfExtents({x:h.x,y:h.y-d,z:h.z});c.setTranslationWrtParent({x:t.x,y:t.y-d,z:t.z});}
+      this.emit({e:r.thing?'thingBreak':'propWreck',id:r.prop.id,live:true,p,v:v||r.v.slice()});}
+    if(v){r.kick=this.n;r.rb.setLinvel({x:r.v[0]+v[0],y:r.v[1]+v[1],z:r.v[2]+v[2]},true);r.rb.setAngvel({x:this.rand(-3,3),y:this.rand(-2,2),z:this.rand(-3,3)},true);}}
+  /** petrol: the pump goes first, the tank under the forecourt a moment later */
+  fuel(p){const bang=(q,R,k,sp,r,tank)=>{this.emit({e:'blast',p:q,r,k:Math.min(1.3,k*.6),fuel:tank?2:1});this.shock(q,R,k,null,sp);};this.at(.12,()=>bang(p,6,1.5,24,7,false));
+    if(!this.tankGone){this.tankGone=true;const l=THINGS.filter(t=>t.type==='pump'),q=[0,1,2].map(k=>l.reduce((s,t)=>s+t.p[k],0)/l.length);q[1]=.5;this.at(.8,()=>bang(q,12.5,2.2,36,13,true));}}
+  breakProp(s,v,lost){const r=this.slots[s];if(!r||r.kind!=='prop')return;if(r.metal&&!lost)return this.crumple(s,r,v);const p=this.toWorld(s,...r.prop.p);if(r.thing){if(!r.met)this.hoodThings++;if(r.prop.type==='pump')this.fuel(p);}this.emit({e:r.thing?'thingBreak':'propBreak',id:r.prop.id,p,v:v||r.v.slice()});this.byHandle.forEach((q,k)=>{if(q===-s)this.byHandle.delete(k);});this.dropSlot(s);}
 
   // ---------------------------------------------------------------- step
   step(){
@@ -418,7 +426,7 @@ export class Sim{
     this.world.step(this.eq);const t1=now();
     this.contacts();this.solveStatic();this.solveDynamic();
     this.islands();this.pushAll();this.newLinks();S.recycle();const t2=now();
-    this.sync();this.settle();if(this.n%60===0)this.lull();this.ballGlass();
+    this.sync();if(this.touched)this.footing();this.settle();if(this.n%60===0)this.lull();this.ballGlass();
     this.stepMs+=(now()-t0-this.stepMs)*.1;this.prof=[t1-t0,t2-t1,now()-t2];
     if(this.n%6===0)this.judge();
     if(this.verts!==this.vertsAt||this.chunkDirty||this.n%4===0){this.vertsAt=this.verts;this.chOut=this.chunkState();this.chunkDirty=false;}
@@ -444,7 +452,7 @@ export class Sim{
       const dv=Math.hypot(ra.v[0]-rb.v[0],ra.v[1]-rb.v[1],ra.v[2]-rb.v[2]),spin=Math.hypot(...ra.w)+Math.hypot(...rb.w),imp=dv+spin*.6;
       for(const[N,s,r,os,o,ON]of[[A,sa,ra,sb,rb,B],[B,sb,rb,sa,ra,A]]){
         if(N===undefined)continue;
-        if(N<0){if(r.frozen&&imp>2.6)this.thaw(s);if(r.kind==='prop'&&F>r.cap&&imp>1.5)this.at(0,()=>this.breakProp(s));else if(r.kind==='ball')acc(rest,s,F,0);continue;}
+        if(N<0){if(r.frozen&&imp>2.6)this.thaw(s);if(r.kind==='prop'&&!r.wrecked&&F>r.cap&&imp>1.5)this.at(0,()=>this.breakProp(s));else if(r.kind==='ball')acc(rest,s,F,0);continue;}
         if(!N||!S.alive[N])continue;
         if(r.frozen){if(imp>2.6&&(o.kind==='ball'||F0>(r.mass||0)*40)||!o.frozen&&s&&!S.adj[N].length&&F0>S.vol[N]*6e6+4e4)this.thaw(s);else continue;}
         if(!s&&this.asleepHood(N)){if(F0<1.6e5||imp<1.5&&F0<6e5)continue;this.rouse(N);}else if(!s&&this.nbOf(N)&&imp>1.2)this.rouse(N);
@@ -555,6 +563,9 @@ export class Sim{
   /** has a large part arrived, or is it a tower that is only beginning to go? What still gains speed has not landed. */
   landed(r,e){return this.calmT>120&&r.cw[1]<this.info.height*.24||this.calmT>240&&e<.5&&!r.gain;}
   snapped(l,p){if(!l.steel){this.emit({e:'rebarSnap',id:l.id});return;}const k=l.steel[0]+':'+l.steel[1];if(l.steel[0]>=0&&!this.torn.has(k)){this.torn.add(k);this.emit({e:'steelTear',id:l.steel[0],i:l.steel[1],p:p?p.slice():null});}}
+  /** whatever stood on a floor that has gone must notice: sleeping bodies do not look down by themselves */
+  footing(){for(let s=1+this.n%15;s<this.slotHi;s+=15){const r=this.slots[s];if(r?.kind!=='prop'||r.thing&&!r.met||!r.rb||!(r.asleep||r.frozen))continue;const q=r.prop,c=this.toWorld(s,...q.p,[0,0,0]),up=1-2*(r.q[0]*r.q[0]+r.q[2]*r.q[2]),half=Math.abs(up)*q.s[1]/2+(1-Math.abs(up))*Math.max(q.s[0],q.s[2])/2;
+      const h=this.world.castRay(new RAPIER.Ray({x:c[0],y:c[1],z:c[2]},{x:0,y:-1,z:0}),half+.35,true,undefined,undefined,undefined,r.rb);if(h)continue;this.thaw(s);r.asleep=false;r.touch=0;r.rb.wakeUp();}}
   sync(){
     let aw=0,nb=0,mv=0;const S=this.S;
     for(let s=1;s<this.slotHi;s++){const r=this.slots[s];if(!r||!r.rb)continue;nb++;if(r.frozen)continue;if(r.rb.isSleeping()){r.asleep=true;r.v[0]=r.v[1]=r.v[2]=0;r.w[0]=r.w[1]=r.w[2]=0;continue;}r.asleep=false;aw++;
@@ -573,7 +584,7 @@ export class Sim{
         if(this.P.oldBrake&&r.damped&&r.nodes.length>20&&!r.laid&&this.calmT>120&&(c.y<this.info.height*.24||this.calmT>700)&&(this.P.tipDrag<.6||this.P.tipSpin<1)){r.laid=true;r.rb.setLinearDamping(Math.max(.6,this.P.tipDrag));r.rb.setAngularDamping(Math.max(1,this.P.tipSpin));} // it has landed: now it may come to rest
       if(e>4.5&&r.damped&&c.y>2.5){r.damped=false;r.laid=false;r.touch=0;r.rb.setLinearDamping(this.P.air);r.rb.setAngularDamping(.3);}
         if(e<(calm?.45:.25)&&r.linked!==this.n){if(++r.slow>22/Math.max(.05,this.P.settle)){r.rb.sleep();r.slow=0;}}else r.slow=0;}
-      if(c.y<-6||Math.abs(c.x)>140||Math.abs(c.z)>140){if(r.kind==='ball'){if(!r.ball.wreck)this.dropBall(r.ball);}else if(r.kind==='prop')this.breakProp(s);else{for(const i of r.nodes.slice()){this.flag[i]=0;S.alive[i]=0;for(const x of S.adj[i].slice())S.cut(x);this.byHandle.delete(this.col[i].handle);this.col[i]=null;}this.dropSlot(s);this.chunkDirty=true;}}
+      if(c.y<-6||Math.abs(c.x)>140||Math.abs(c.z)>140){if(r.kind==='ball'){if(!r.ball.wreck)this.dropBall(r.ball);}else if(r.kind==='prop')this.breakProp(s,null,true);else{for(const i of r.nodes.slice()){this.flag[i]=0;S.alive[i]=0;for(const x of S.adj[i].slice())S.cut(x);this.byHandle.delete(this.col[i].handle);this.col[i]=null;}this.dropSlot(s);this.chunkDirty=true;}}
     }
     this.awake=aw;this.bodies=nb;this.moving=mv;
   }

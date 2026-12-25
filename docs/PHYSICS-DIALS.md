@@ -38,7 +38,7 @@ What happens once it lets go.
 | `oldBrake` | Brake towers while they tip | 0 to 1 | 0 | at once | How it was before: a tower that starts to tip is slowed down like settling rubble. Off: only what has landed is braked |
 | `tipDrag` | Brake on large pieces that have landed | 0 to 1.5 | 0.6 | at once | Helps big rubble come to rest |
 | `tipSpin` | Brake on their rotation | 0 to 3 | 1 | at once | The same for turning over |
-| `topple` | Swing over faster | 0 to 4 | 0 | at once | Once a large part leans, it topples with extra force. Real towers start slowly; this one does not wait |
+| `topple` | Swing over faster | 0 to 4 | 1.5 | at once | Once a large part leans, it topples with extra force. Real towers start slowly; this one does not wait. 0 is pure physics |
 | `whole` | Large parts stay in one piece | 0.2 to 6 ×, by ratio | 1 | at once | High: a tower comes down as one body. Low: it crumbles on the way |
 | `carry` | Momentum kept when breaking through | 0 to 1 | 0.96 | at once | What is left of the speed after smashing something |
 | `maxSpeed` | Top speed | 10 to 120 m/s | 46 | at once |  |
@@ -111,8 +111,8 @@ Physics nobody asked for.
 | Preset | Idea | Changes |
 | --- | --- | --- |
 | Default | The game as it is | none |
-| Old way | As it was before: tipping towers are braked, folded steel never tires | `oldBrake` 1, `oldHinge` 1 |
-| Heavy fall | Tall buildings swing over and hit hard | `topple` 1.5, `air` 0.005, `maxSpeed` 75, `slam` 3, `quakeOnHit` 0.8, `hinge` 1.6 |
+| Old way | As it was before: tipping towers are braked and get no push, folded steel never tires | `oldBrake` 1, `oldHinge` 1, `topple` 0 |
+| Heavy fall | Tall buildings swing over and hit hard | `topple` 2.5, `air` 0.005, `maxSpeed` 75, `slam` 3, `quakeOnHit` 0.8, `hinge` 1.6 |
 | Hollywood | Everything, more | `topple` 3, `slam` 6, `quakeOnHit` 1.8, `blastPower` 1.8, `blastPush` 2.5, `maxSpeed` 90, `dust` 1.8, `impact` 1.6 |
 | Biscuit | One tap and it crumbles | `strength` 0.45, `whole` 0.4, `powder` 0.8, `pieces` 8, `creep` 3, `reserve` 0.8 |
 | Rubber | Soft joints, strong steel | `bounce` 0.6, `rebar` 6, `rebarBend` 0.3, `rebarLen` 4, `whole` 3, `sag` 15 |

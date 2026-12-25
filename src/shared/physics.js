@@ -27,7 +27,7 @@ export const PARAMS = [
   p('oldBrake', 'fall', 'Brake towers while they tip', 0, 1, 0, { step: 1, toggle: true, old: true, note: 'How it was before: a tower that starts to tip is slowed down like settling rubble. Off: only what has landed is braked' }),
   p('tipDrag', 'fall', 'Brake on large pieces that have landed', 0, 1.5, .6, { note: 'Helps big rubble come to rest' }),
   p('tipSpin', 'fall', 'Brake on their rotation', 0, 3, 1, { note: 'The same for turning over' }),
-  p('topple', 'fall', 'Swing over faster', 0, 4, 0, { note: 'Once a large part leans, it topples with extra force. Real towers start slowly; this one does not wait' }),
+  p('topple', 'fall', 'Swing over faster', 0, 4, 1.5, { note: 'Once a large part leans, it topples with extra force. Real towers start slowly; this one does not wait. 0 is pure physics' }),
   p('whole', 'fall', 'Large parts stay in one piece', .2, 6, 1, { log: true, unit: '×', note: 'High: a tower comes down as one body. Low: it crumbles on the way' }),
   p('carry', 'fall', 'Momentum kept when breaking through', 0, 1, .96, { note: 'What is left of the speed after smashing something' }),
   p('maxSpeed', 'fall', 'Top speed', 10, 120, 46, { unit: 'm/s' }),
@@ -78,8 +78,8 @@ export const byId = Object.fromEntries(PARAMS.map(q => [q.id, q]));
 export function cleanPhysics(o) { const r = {}; for (const q of PARAMS) { const v = o?.[q.id]; if (typeof v === 'number' && Number.isFinite(v)) { const w = Math.round(Math.min(q.max, Math.max(q.min, v)) * 1e4) / 1e4; if (Math.abs(w - q.def) > 1e-6) r[q.id] = w; } } return r; }
 export const PRESETS = [
   { id: 'default', name: 'Default', text: 'The game as it is', set: {} },
-  { id: 'old', name: 'Old way', text: 'As it was before: tipping towers are braked, folded steel never tires', set: { oldBrake: 1, oldHinge: 1 } },
-  { id: 'heavy', name: 'Heavy fall', text: 'Tall buildings swing over and hit hard', set: { topple: 1.5, air: .005, maxSpeed: 75, slam: 3, quakeOnHit: .8, hinge: 1.6 } },
+  { id: 'old', name: 'Old way', text: 'As it was before: tipping towers are braked and get no push, folded steel never tires', set: { oldBrake: 1, oldHinge: 1, topple: 0 } },
+  { id: 'heavy', name: 'Heavy fall', text: 'Tall buildings swing over and hit hard', set: { topple: 2.5, air: .005, maxSpeed: 75, slam: 3, quakeOnHit: .8, hinge: 1.6 } },
   { id: 'hollywood', name: 'Hollywood', text: 'Everything, more', set: { topple: 3, slam: 6, quakeOnHit: 1.8, blastPower: 1.8, blastPush: 2.5, maxSpeed: 90, dust: 1.8, impact: 1.6 } },
   { id: 'brittle', name: 'Biscuit', text: 'One tap and it crumbles', set: { strength: .45, whole: .4, powder: .8, pieces: 8, creep: 3, reserve: .8 } },
   { id: 'rubber', name: 'Rubber', text: 'Soft joints, strong steel', set: { bounce: .6, rebar: 6, rebarBend: .3, rebarLen: 4, whole: 3, sag: 15 } },

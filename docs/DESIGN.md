@@ -33,7 +33,9 @@ Slightly unreal is fine when it is more fun: the giant bucket, the strongest qua
 | Glass | Breaks when its opening goes out of square; weak panes first | It is the early warning, but a building that holds must keep most of it |
 | Steel frames | Columns, beams, floor trusses, steel cores. **No X-bracing across windows** | Real towers do not look like that. Diagonals only in roof trusses, transfer trusses, stays |
 | Steel behaviour | Bends and groans, then tears | Hard to sever, not impossible |
-| Tipping | Towers are not braked while they tip. Former behaviour stays available, marked "Old way" | Owner's request: a top-heavy tower must come down with force |
+| Tipping | No brake while tipping, plus a push of 1.5 once a tower leans. Former behaviour stays available, marked "Old way" | Owner's request: a top-heavy tower must come down with force |
+| Cars | Crushed, never removed, always solid | "Clipping through the world is never acceptable" is a rule for everything visible |
+| Petrol station | Pumps, then the tank: rolling fireball, burning debris, real damage to whatever landed there | The most loved piece of collateral damage |
 | Wave | Aimable, from gentle to absurd force | It used to miss the building and do nothing |
 | Quake | Mild at the low end, ruinous at the top | Owner's request |
 | Neighbourhood | Real physics in coarser pieces, asleep until hit | Affordable, and more fun than fakes |

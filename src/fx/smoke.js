@@ -134,8 +134,8 @@ export class Smoke {
       a[w] = p[o]; a[w + 1] = p[o + 1]; a[w + 2] = p[o + 2]; a[w + 3] = p[o + 6];
       a[w + 4] = p[o + 8]; a[w + 5] = p[o + 19];
       const inn = Math.min(1, p[o + 10] / p[o + 21]), out = 1 - t;
-      a[w + 6] = p[o + 14] * inn * Math.min(1, out * 2.2) * (1 - .6 * Math.max(0, Math.min(1, (p[o + 1] - 3) / 9))) * Math.max(0, Math.min(1, (key[ord[j]] - 1.2) / (3 + p[o + 6] * 1.6))); // clears around the lens, and thins out with height so the collapse stays visible
-      a[w + 7] = p[o + 15] * Math.max(0, 1 - p[o + 10] * 2.1);
+      a[w + 6] = p[o + 14] * inn * Math.min(1, out * 2.2) * (1 - (p[o + 15] > 1.2 ? .15 : .6) * Math.max(0, Math.min(1, (p[o + 1] - 3) / 9))) * Math.max(0, Math.min(1, (key[ord[j]] - 1.2) / (3 + p[o + 6] * 1.6))); // clears around the lens, and thins out with height so the collapse stays visible
+      { const H = p[o + 15]; a[w + 7] = Math.min(1.15, H) * Math.max(0, 1 - p[o + 10] * 2.1 / (H > 1.2 ? H * H * .85 : 1)); } // a flash is over in half a second; petrol (heat above 1.2) rolls and burns on
       a[w + 8] = p[o + 16]; a[w + 9] = p[o + 17]; a[w + 10] = p[o + 18]; a[w + 11] = t * t * .3 + t * .5;
     }
     this.geo.instanceCount = n; this.mesh.visible = n > 0;

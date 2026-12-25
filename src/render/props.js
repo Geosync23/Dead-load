@@ -64,6 +64,13 @@ export function createProps(scene) {
       }
       mesh.geometry = b.geometry(); mesh.geometry.deleteAttribute('aUV'); mesh.geometry.deleteAttribute('aB'); aP = new THREE.BufferAttribute(new Float32Array(slot), 3); aP.setUsage(THREE.DynamicDrawUsage); mesh.geometry.setAttribute('aP', aP); tris = b.tris;
     },
+    /** a crushed car: roof down, dented, dull, still tied to its body */
+    wreck(id) {
+      const q = ranges.get(id); if (!q) return; const g = mesh.geometry, P = g.attributes.position, K = g.attributes.aCol, n = P.itemSize, m = K.itemSize; let base = 1e9;
+      for (let v = q[0]; v < q[1]; v++) base = Math.min(base, P.array[v * n + 1]);
+      for (let v = q[0]; v < q[1]; v++) { const i = v * n, x = P.array[i], y = P.array[i + 1] - base, z = P.array[i + 2], j = Math.sin(x * 5.3 + z * 3.7), k = Math.sin(z * 4.9 - x * 6.1 + y * 3); P.array[i] = x + j * .07; P.array[i + 1] = base + Math.max(0, (y < .75 ? y * .86 : .645 + (y - .75) * .34) + j * k * .07); P.array[i + 2] = z + k * .07; for (let c = 0; c < 3; c++) K.array[v * m + c] *= .74; }
+      P.addUpdateRange(q[0] * n, (q[1] - q[0]) * n); K.addUpdateRange(q[0] * m, (q[1] - q[0]) * m); P.needsUpdate = K.needsUpdate = true;
+    },
     hide(id) { const q = ranges.get(id); if (!q) return; for (let v = q[0]; v < q[1]; v++) aP.array[v * 3] = 65535; aP.addUpdateRange(q[0] * 3, (q[1] - q[0]) * 3); aP.needsUpdate = true; ranges.delete(id); },
   };
 }

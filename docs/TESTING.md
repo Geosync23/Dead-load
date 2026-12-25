@@ -6,7 +6,7 @@
 | Part | Question |
 | --- | --- |
 | `default` | Did the default physics change? Compares fingerprints of 7 fixed collapses with `finger.expected.txt`, bit for bit |
-| `old` | Do the "Old way" switches still reproduce build 10 exactly? (`finger.oldway.txt`, never refresh) |
+| `old` | Do the "Old way" switches still give the same results as before? (`finger.oldway.txt`; bit for bit build 10 until build 12 changed how cars and furniture react) |
 | `stand` | Do all buildings stand by themselves in every material they support? |
 | `replay` | Do recordings, also with other materials and dials, end exactly the same? |
 | `fuzz` | Does random abuse with all tools crash anything? |
@@ -22,6 +22,8 @@ Browser checks need Playwright with Chromium (`require('playwright')` must resol
 | `mats.mjs id material stand\|fell\|low\|top\|half [physJSON]` | One building: does it stand, how does it come down, bends and tears |
 | `heavy.mjs id label physJSON dir...` | Fall behaviour averaged over directions, with the neighbourhood |
 | `legs.mjs id material size physJSON\|old\|new [modes\|fell<dir>]` | Blow the legs of a tower: time to 45 degrees, speed, energy, anything flung |
+| `cars.mjs id kind material` | Every car: gone, below ground, hanging in the air, overlapping |
+| `petrol.mjs`, `onfire.mjs id dir [nofuel]`, `boomshot.mjs gas\|garage smoke out` | The petrol station: reach, effect on a tower lying on it, pictures in slow motion |
 | `tip.mjs id label physJSON` | Tilt, speed and size of the falling part, second by second. `b` marks the brake |
 | `glass.mjs id material n seed` | Glass left while supports disappear one by one |
 | `quake.mjs id amp ratio`, `wave.mjs id size quality secs power` | Those tools |

@@ -4,34 +4,21 @@ Keep this file current. It is the first thing to read after a context reset or a
 
 ## Snapshot (24 December 2026)
 - **Works:** 21 buildings, 11 tools, three materials, destructible neighbourhood, replays, three save slots, physics lab with 56 dials and switches, volumetric smoke, water.
-- **`SIM_BUILD` 11**, `TAPE_VERSION` 1.
+- **`SIM_BUILD` 12**, `TAPE_VERSION` 1.
 - **This repository is the home of the project from now on.** It carries the full history of the earlier repository `Demolition-`, which is no longer updated.
 - **Play link** (opens only for its owner): https://claude.ai/artifact/LJUVKyWCfWSuBnyWUidR9h. How to update it: `PUBLISHING.md`.
 - Never tested by us on a real phone, and nobody but the owner has heard the sound. Speed figures in these docs come from a server without a graphics card.
 
 ## Waiting for the owner's decision
-### Should towers get a push while they tip?
-The owner finds that big towers tip over too slowly and wants them to crash down. Done with their approval in build 11:
-- the brake for settling rubble only acts on large parts that have landed (`Sim.landed`);
-- folded steel joints weaken as they turn and carry (`wear` in `stepLinks`, dial `hingeFade`);
-- hinge and rebar forces now respect leverage (`lever`). Without that a whole tower could be spun up to 270 degrees per second and fling debris. The old brake had hidden it.
-Both old behaviours are switches in the Lab, marked "Old way" (`oldBrake`, `oldHinge`, preset Old way), and are bit for bit build 10 (`test/check.sh old`). Recordings older than build 11 turn them on by themselves.
-
-**It helped, but not enough on its own.** Two Belts in steel, all columns of the lowest three floors blown (`test/legs.mjs`), average time to 45 degrees and energy:
-
-| | Time to 45 degrees | Energy |
-| --- | --- | --- |
-| Old way (7 charge sizes) | 12.1 s | 218 MJ |
-| Build 11 default (same 7) | 11.1 s | 275 MJ |
-| `topple` 1 (4 sizes) | 7.5 s | 409 MJ |
-| `topple` 2 (4 sizes) | 6.2 s | 808 MJ |
-| Preset Heavy fall (4 sizes) | 7.6 s | 652 MJ |
-
-Why: with every leg gone at once the tower drops and lands flat on its own 14 m wide foot, dead centre. Nothing pulls it to one side, and a real tower also needs seconds to start tipping. **Asked the owner:** may `topple` get a default of about 1 to 2? It is not real physics. Do not change it before they answer.
-**The preset Heavy fall must not become the default.** That request was an accident and was withdrawn.
+### Balance, later
+The owner first found steel a little too strong, then asked to leave it alone: it will be dialled in during balancing. Do not change it before that.
+**The preset Heavy fall must not become the default** (an accidental request, withdrawn).
 
 ### Game modes
 Pitched, nothing built. See `DESIGN.md`, "Game modes".
+
+## Why towers tip the way they do
+Settled with the owner in builds 11 and 12: no brake while tipping, folded steel tires, links respect leverage, and `topple` 1.5 by default (extra turning force once a large part leans; not real physics, 0 switches it off). Two Belts in steel with all legs of three floors blown, average time to 45 degrees and energy: old way 12.1 s / 218 MJ, without push 11.1 s / 275 MJ, push 1: 7.5 s / 409 MJ, push 2: 6.2 s / 808 MJ. Without a push the tower lands flat on its own wide foot and nothing pulls it over. The preset Old way brings back the former tipping; recordings from older builds choose it by themselves.
 
 ## Ideas and known limits
 - `r.mass` of a falling part is not updated when pieces break off it (Rapier's own mass is right). Harmless so far, but links and impact limits read it.
@@ -65,3 +52,4 @@ One lead owns `src/sim`, `src/main.js`, `src/session.js`, `src/platform.js`; hel
 | v6.3 | Camera shake only for big hits, with a setting |
 | v6.4 | Glass breaks when its opening is bent out of square |
 | v6.5 | Towers are no longer braked while they tip, folded steel gives way, hinge leverage fixed, Old way switches in the Lab |
+| v6.6 | Push of 1.5 while tipping, cars are wrecked but never vanish, furniture notices when its floor is gone, petrol station explodes in two stages |

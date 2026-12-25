@@ -12161,7 +12161,7 @@
     p2("oldBrake", "fall", "Brake towers while they tip", 0, 1, 0, { step: 1, toggle: true, old: true, note: "How it was before: a tower that starts to tip is slowed down like settling rubble. Off: only what has landed is braked" }),
     p2("tipDrag", "fall", "Brake on large pieces that have landed", 0, 1.5, 0.6, { note: "Helps big rubble come to rest" }),
     p2("tipSpin", "fall", "Brake on their rotation", 0, 3, 1, { note: "The same for turning over" }),
-    p2("topple", "fall", "Swing over faster", 0, 4, 0, { note: "Once a large part leans, it topples with extra force. Real towers start slowly; this one does not wait" }),
+    p2("topple", "fall", "Swing over faster", 0, 4, 1.5, { note: "Once a large part leans, it topples with extra force. Real towers start slowly; this one does not wait. 0 is pure physics" }),
     p2("whole", "fall", "Large parts stay in one piece", 0.2, 6, 1, { log: true, unit: "\xD7", note: "High: a tower comes down as one body. Low: it crumbles on the way" }),
     p2("carry", "fall", "Momentum kept when breaking through", 0, 1, 0.96, { note: "What is left of the speed after smashing something" }),
     p2("maxSpeed", "fall", "Top speed", 10, 120, 46, { unit: "m/s" }),
@@ -12881,7 +12881,7 @@
       if (s2 < 0) return -1;
       const rb = this.world.createRigidBody(KC.RigidBodyDesc.fixed()), hy = Math.sin(t2.yaw / 2), hw = Math.cos(t2.yaw / 2), [w2, h2, d2] = t2.s, p3 = t2.p, y0 = p3[1] - h2 / 2, slim = t2.type === "tree" || t2.type === "lamp" || t2.type === "sign", ps = slim ? [Math.min(w2, 0.5), h2, Math.min(d2, 0.5)] : t2.s.slice();
       const co = (desc, x2, y2, z2, m2) => {
-        const c2 = this.world.createCollider(desc.setTranslation(x2, y2, z2).setRotation({ x: 0, y: hy, z: 0, w: hw }).setMass(m2).setFriction(0.6).setCollisionGroups(GROUPS.prop).setActiveEvents(KC.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(9e3), rb);
+        const c2 = this.world.createCollider(desc.setTranslation(x2, y2, z2).setRotation({ x: 0, y: hy, z: 0, w: hw }).setMass(m2).setFriction(0.6).setCollisionGroups(t2.type === "car" || t2.type === "van" || t2.type === "digger" ? GROUPS.big : GROUPS.prop).setActiveEvents(KC.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(9e3), rb);
         this.byHandle.set(c2.handle, -s2);
       };
       if (t2.type === "tree") {
@@ -12889,7 +12889,7 @@
         co(KC.ColliderDesc.cuboid(0.2, (h2 - r2) / 2, 0.2), p3[0], y0 + (h2 - r2) / 2, p3[2], t2.mass * 0.6);
         co(KC.ColliderDesc.ball(r2), p3[0], y0 + h2 - r2, p3[2], t2.mass * 0.4);
       } else co(KC.ColliderDesc.cuboid(ps[0] / 2, h2 / 2, ps[2] / 2), p3[0], p3[1], p3[2], t2.mass);
-      Object.assign(this.slots[s2], { rb, prop: { id: t2.id, type: t2.type, p: p3.slice(), s: ps, yaw: t2.yaw }, thing: true, pmass: t2.mass, mass: t2.mass, asleep: true, frozen: true, fid: 0, cw: p3.slice(), cap: TOUGH[t2.type] || 1e5 });
+      Object.assign(this.slots[s2], { rb, prop: { id: t2.id, type: t2.type, p: p3.slice(), s: ps, yaw: t2.yaw }, thing: true, metal: t2.type === "car" || t2.type === "van" || t2.type === "digger", pmass: t2.mass, mass: t2.mass, asleep: true, frozen: true, fid: 0, cw: p3.slice(), cap: TOUGH[t2.type] || 1e5 });
       return s2;
     }
     placeProp(p3) {
@@ -12908,9 +12908,9 @@
       if (s2 < 0) return;
       const H3 = { tank: 9e3, car: 1300, planter: 300, lamp: 120, ac: 500, fridge: 90, bed: 80, sofa: 70, bath: 220 }[p3.type] || 40;
       const rb = this.world.createRigidBody(KC.RigidBodyDesc.dynamic().setLinearDamping(0.1).setAngularDamping(0.4).setSleeping(true)), hy = Math.sin(p3.yaw / 2), hw = Math.cos(p3.yaw / 2);
-      const c2 = this.world.createCollider(KC.ColliderDesc.cuboid(p3.s[0] / 2 * 0.94, p3.s[1] / 2, p3.s[2] / 2 * 0.94).setTranslation(...p3.p).setRotation({ x: 0, y: hy, z: 0, w: hw }).setMass(H3).setFriction(0.6).setCollisionGroups(GROUPS.prop).setActiveEvents(KC.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(9e3), rb);
+      const c2 = this.world.createCollider(KC.ColliderDesc.cuboid(p3.s[0] / 2 * 0.94, p3.s[1] / 2, p3.s[2] / 2 * 0.94).setTranslation(...p3.p).setRotation({ x: 0, y: hy, z: 0, w: hw }).setMass(H3).setFriction(0.6).setCollisionGroups(p3.type === "car" ? GROUPS.big : GROUPS.prop).setActiveEvents(KC.ActiveEvents.CONTACT_FORCE_EVENTS).setContactForceEventThreshold(9e3), rb);
       const r2 = this.slots[s2];
-      Object.assign(r2, { rb, prop: p3, pmass: H3, asleep: true, cap: p3.type === "tank" ? 9e5 : 32e3 + H3 * 60 });
+      Object.assign(r2, { rb, prop: p3, pmass: H3, metal: p3.type === "car", asleep: true, cap: p3.type === "tank" ? 9e5 : 32e3 + H3 * 60 });
       p3.slot = s2;
       this.byHandle.set(c2.handle, -s2);
     }
@@ -13582,7 +13582,7 @@
           const w2 = this.toWorld(s2, ...r2.prop.p), x2 = w2[0] - p3[0], y2 = w2[1] - p3[1], z2 = w2[2] - p3[2], l2 = Math.hypot(x2, y2, z2) || 1;
           if (l2 < R2 * 1.7) {
             const f3 = 1 - l2 / (R2 * 1.7);
-            if (f3 > 0.45 && this.rnd() < f3 + 0.2) this.breakProp(s2, [x2 / l2 * 8 * f3, 4 * f3, z2 / l2 * 8 * f3]);
+            if (f3 > 0.45 && this.rnd() < f3 + 0.2) this.breakProp(s2, r2.metal ? [x2 / l2 * sp * f3 * 0.6, sp * f3 * 0.4 + 2, z2 / l2 * sp * f3 * 0.6] : [x2 / l2 * 8 * f3, 4 * f3, z2 / l2 * 8 * f3]);
             else this.thaw(s2), r2.kick = this.n, r2.rb.setLinvel({ x: x2 / l2 * sp * f3 * 0.7, y: y2 / l2 * sp * f3 * 0.4 + 3 * f3, z: z2 / l2 * sp * f3 * 0.7 }, true);
           }
         }
@@ -13862,16 +13862,53 @@
         }
       }
     }
-    breakProp(s2, v2) {
+    /** Cars are never deleted: a hard hit crushes them, and what is left stays solid and part of the chaos. */
+    crumple(s2, r2, v2) {
+      const p3 = this.toWorld(s2, ...r2.prop.p);
+      this.thaw(s2);
+      if (!r2.wrecked) {
+        r2.wrecked = true;
+        if (r2.thing && !r2.met) {
+          r2.met = true;
+          this.hoodThings++;
+        }
+        for (let k2 = 0; k2 < r2.rb.numColliders(); k2++) {
+          const c2 = r2.rb.collider(k2), h2 = c2.halfExtents();
+          if (!h2) continue;
+          const t2 = c2.translationWrtParent?.() || c2.translation(), d2 = h2.y * 0.36;
+          c2.setHalfExtents({ x: h2.x, y: h2.y - d2, z: h2.z });
+          c2.setTranslationWrtParent({ x: t2.x, y: t2.y - d2, z: t2.z });
+        }
+        this.emit({ e: r2.thing ? "thingBreak" : "propWreck", id: r2.prop.id, live: true, p: p3, v: v2 || r2.v.slice() });
+      }
+      if (v2) {
+        r2.kick = this.n;
+        r2.rb.setLinvel({ x: r2.v[0] + v2[0], y: r2.v[1] + v2[1], z: r2.v[2] + v2[2] }, true);
+        r2.rb.setAngvel({ x: this.rand(-3, 3), y: this.rand(-2, 2), z: this.rand(-3, 3) }, true);
+      }
+    }
+    /** petrol: the pump goes first, the tank under the forecourt a moment later */
+    fuel(p3) {
+      const bang = (q2, R2, k2, sp, r2, tank) => {
+        this.emit({ e: "blast", p: q2, r: r2, k: Math.min(1.3, k2 * 0.6), fuel: tank ? 2 : 1 });
+        this.shock(q2, R2, k2, null, sp);
+      };
+      this.at(0.12, () => bang(p3, 6, 1.5, 24, 7, false));
+      if (!this.tankGone) {
+        this.tankGone = true;
+        const l2 = THINGS.filter((t2) => t2.type === "pump"), q2 = [0, 1, 2].map((k2) => l2.reduce((s2, t2) => s2 + t2.p[k2], 0) / l2.length);
+        q2[1] = 0.5;
+        this.at(0.8, () => bang(q2, 12.5, 2.2, 36, 13, true));
+      }
+    }
+    breakProp(s2, v2, lost) {
       const r2 = this.slots[s2];
       if (!r2 || r2.kind !== "prop") return;
+      if (r2.metal && !lost) return this.crumple(s2, r2, v2);
       const p3 = this.toWorld(s2, ...r2.prop.p);
       if (r2.thing) {
         if (!r2.met) this.hoodThings++;
-        if (r2.prop.type === "pump") this.at(0.12, () => {
-          this.emit({ e: "blast", p: p3, r: 4.5, k: 0.8 });
-          this.shock(p3, 4.2, 1.05, null, 15);
-        });
+        if (r2.prop.type === "pump") this.fuel(p3);
       }
       this.emit({ e: r2.thing ? "thingBreak" : "propBreak", id: r2.prop.id, p: p3, v: v2 || r2.v.slice() });
       this.byHandle.forEach((q2, k2) => {
@@ -13911,6 +13948,7 @@
       S2.recycle();
       const t2 = now();
       this.sync();
+      if (this.touched) this.footing();
       this.settle();
       if (this.n % 60 === 0) this.lull();
       this.ballGlass();
@@ -14005,7 +14043,7 @@
           if (N3 === void 0) continue;
           if (N3 < 0) {
             if (r2.frozen && imp > 2.6) this.thaw(s2);
-            if (r2.kind === "prop" && F2 > r2.cap && imp > 1.5) this.at(0, () => this.breakProp(s2));
+            if (r2.kind === "prop" && !r2.wrecked && F2 > r2.cap && imp > 1.5) this.at(0, () => this.breakProp(s2));
             else if (r2.kind === "ball") acc(rest, s2, F2, 0);
             continue;
           }
@@ -14484,6 +14522,20 @@
         this.emit({ e: "steelTear", id: l2.steel[0], i: l2.steel[1], p: p3 ? p3.slice() : null });
       }
     }
+    /** whatever stood on a floor that has gone must notice: sleeping bodies do not look down by themselves */
+    footing() {
+      for (let s2 = 1 + this.n % 15; s2 < this.slotHi; s2 += 15) {
+        const r2 = this.slots[s2];
+        if (r2?.kind !== "prop" || r2.thing && !r2.met || !r2.rb || !(r2.asleep || r2.frozen)) continue;
+        const q2 = r2.prop, c2 = this.toWorld(s2, ...q2.p, [0, 0, 0]), up = 1 - 2 * (r2.q[0] * r2.q[0] + r2.q[2] * r2.q[2]), half = Math.abs(up) * q2.s[1] / 2 + (1 - Math.abs(up)) * Math.max(q2.s[0], q2.s[2]) / 2;
+        const h2 = this.world.castRay(new KC.Ray({ x: c2[0], y: c2[1], z: c2[2] }, { x: 0, y: -1, z: 0 }), half + 0.35, true, void 0, void 0, void 0, r2.rb);
+        if (h2) continue;
+        this.thaw(s2);
+        r2.asleep = false;
+        r2.touch = 0;
+        r2.rb.wakeUp();
+      }
+    }
     sync() {
       let aw = 0, nb = 0, mv = 0;
       const S2 = this.S;
@@ -14570,7 +14622,7 @@
         if (c2.y < -6 || Math.abs(c2.x) > 140 || Math.abs(c2.z) > 140) {
           if (r2.kind === "ball") {
             if (!r2.ball.wreck) this.dropBall(r2.ball);
-          } else if (r2.kind === "prop") this.breakProp(s2);
+          } else if (r2.kind === "prop") this.breakProp(s2, null, true);
           else {
             for (const i2 of r2.nodes.slice()) {
               this.flag[i2] = 0;
@@ -14888,7 +14940,7 @@
 
   // src/sim/tape.js
   var TAPE_VERSION = 1;
-  var SIM_BUILD = 11;
+  var SIM_BUILD = 12;
   var SKIP = /* @__PURE__ */ new Set(["c4preview", "pick", "tips", "time", "view", "note"]);
   var r4 = (v2) => typeof v2 === "number" ? Math.round(v2 * 1e4) / 1e4 : Array.isArray(v2) ? v2.map(r4) : v2 && typeof v2 === "object" ? Object.fromEntries(Object.entries(v2).map(([k2, x2]) => [k2, r4(x2)])) : v2;
   var Recorder = class {
@@ -14950,11 +15002,11 @@
       if (!Array.isArray(e2) || e2.length !== 2 || !(e2[0] >= last) || typeof e2[1]?.c !== "string" || !num(e2[1])) bad("This file is damaged.");
       last = e2[0];
     }
-    return { app: t2.app, v: t2.v, sim: t2.sim, building: t2.building, seed: +t2.seed || 1, quality: ["low", "med", "high"].includes(t2.quality) ? t2.quality : "med", hood: t2.sim >= 6 ? t2.hood !== false : false, mat: ["concrete", "steel"].includes(t2.mat) ? t2.mat : "default", phys: cleanPhysics(t2.sim < 11 ? { oldBrake: 1, oldHinge: 1, ...t2.phys } : t2.phys), n: Math.floor(t2.n), log: t2.log, hash: Array.isArray(t2.hash) ? t2.hash.map((x2) => x2 | 0) : [] };
+    return { app: t2.app, v: t2.v, sim: t2.sim, building: t2.building, seed: +t2.seed || 1, quality: ["low", "med", "high"].includes(t2.quality) ? t2.quality : "med", hood: t2.sim >= 6 ? t2.hood !== false : false, mat: ["concrete", "steel"].includes(t2.mat) ? t2.mat : "default", phys: cleanPhysics(t2.sim < 12 ? { topple: 0, ...t2.sim < 11 ? { oldBrake: 1, oldHinge: 1 } : {}, ...t2.phys } : t2.phys), n: Math.floor(t2.n), log: t2.log, hash: Array.isArray(t2.hash) ? t2.hash.map((x2) => x2 | 0) : [] };
   }
 
   // src/sim/loop.js
-  var KEEP = /* @__PURE__ */ new Set(["glass", "c4", "c4off", "c4g", "ball", "ballGone", "rebar", "rebarSnap", "cut", "propBreak", "winchOn", "down"]);
+  var KEEP = /* @__PURE__ */ new Set(["glass", "c4", "c4off", "c4g", "ball", "ballGone", "rebar", "rebarSnap", "cut", "propBreak", "propWreck", "thingBreak", "winchOn", "down"]);
   var Loop = class {
     constructor(post2) {
       this.post = post2;

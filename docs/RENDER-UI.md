@@ -41,6 +41,8 @@ Fully synthesised. Percussive sounds are rendered once into buffers after the fi
 | `lab.js`, `physset.js` | Physics lab, built from the table in `shared/physics.js` |
 | `materials.js` | Material chips; choice remembered per building |
 | `saved.js`, `player.js` | Save slots, replay library, replay player |
+| `modes.js` | Main menu and game modes: lists, rounds, scoring, results. Hides the free game's controls with `data-mode` on `#hud` |
+| `presenter.js` | Dot: portrait with moods, speech bubble, scenes, big calls |
 | `near.js` | Close-up controls |
 | `elevations.js`, `title.js`, `icons.js`, `ramp.js`, `style.css` | Drawings, title screen, icons, load colours, styles |
 
@@ -56,6 +58,12 @@ Fully synthesised. Percussive sounds are rendered once into buffers after the fi
 A second finger cancels whatever the first one had started. Hold times (`HOLD` in `input.js`) leave room for the second finger to land.
 
 Tool kinds: `look, tap, hold, place, grab, slice` decide how a press is read.
+
+### Game modes, technically
+`createModes` gets the same tools as the rest of `ui.js`. While a mode runs it decides what a tap means (`kind`, `act`), what a building is made of (`init` forces the mode's material and the default physics), and receives all events and stats. `built` starts the mode's flow for every fresh build. Banners, tips and the result card of the free game stay silent (`modes.quiet`).
+To add a mode: an entry in `MODES`, its levels, a `begin` branch with the introduction, a tick, a result. Progress is stored under `deadload.ui.modes`.
+`/#free` skips the menu; most tests use it. World markings: `world.setZone`, `world.setMark`.
+Beware of shared class names: the C4 pop-up owns `.pop`.
 
 ### Settings
 Quality, Smoke, Neighbourhood, Camera shake, Sound, Tips, Vibration. Stored under `deadload.ui.*`.

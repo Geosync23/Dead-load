@@ -24,6 +24,9 @@ Browser checks need Playwright with Chromium (`require('playwright')` must resol
 | `legs.mjs id material size physJSON\|old\|new [modes\|fell<dir>]` | Blow the legs of a tower: time to 45 degrees, speed, energy, anything flung |
 | `cars.mjs id kind material` | Every car: gone, below ground, hanging in the air, overlapping |
 | `petrol.mjs`, `onfire.mjs id dir [nofuel]`, `boomshot.mjs gas\|garage smoke out` | The petrol station: reach, effect on a tower lying on it, pictures in slow motion |
+| `modes.mjs menu\|stand\|zone index WxH out [taps] [fall]` | Plays a mode through the real page with real taps, pictures and texts |
+| `jenga.mjs id material bold\|careful\|random seed` | A bot plays Keep It Standing |
+| `drop.mjs id material all\|side<deg>[low2] size x,z,w,d` (`N=` limits charges) | Where a building lands, share inside a zone |
 | `tip.mjs id label physJSON` | Tilt, speed and size of the falling part, second by second. `b` marks the brake |
 | `glass.mjs id material n seed` | Glass left while supports disappear one by one |
 | `quake.mjs id amp ratio`, `wave.mjs id size quality secs power` | Those tools |

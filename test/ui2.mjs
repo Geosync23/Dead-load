@@ -2,7 +2,7 @@ import {createRequire} from 'module';import {spawn} from 'child_process';const p
 const part=process.argv[2],b=process.argv[3]||'corner',port=8700+part.length*7+process.pid%90;const srv=spawn('node',['serve.mjs',port],{stdio:'ignore'});await new Promise(r=>setTimeout(r,400));
 const br=await pw.chromium.launch(),cx=await br.newContext({viewport:{width:412,height:915},hasTouch:true,isMobile:true,deviceScaleFactor:1}),pg=await cx.newPage(),L=new Set();pg.setDefaultTimeout(50000);
 pg.on('console',m=>['error','warning'].includes(m.type())&&!/ReadPixels/.test(m.text())&&L.add(m.text().slice(0,300)));pg.on('pageerror',e=>L.add('PAGEERR '+e.stack.slice(0,300)));
-await pg.addInitScript(b=>{localStorage.setItem('deadload.building',b);localStorage.setItem('deadload.quality','low')},b);await pg.goto(`http://localhost:${port}/`);
+await pg.addInitScript(b=>{localStorage.setItem('deadload.building',b);localStorage.setItem('deadload.quality','low')},b);await pg.goto(`http://localhost:${port}/#free`);
 await pg.waitForFunction(()=>{const b=document.querySelector('.t-start');return b&&!b.disabled});await pg.evaluate(()=>document.querySelector('.t-start').click());await pg.waitForTimeout(2500);
 await pg.evaluate(()=>{window.__s=[];const h=__game.host,o=h.send;h.send=c=>{__s.push(c);o.call(h,c)};window.R=q=>{const e=[...document.querySelectorAll(q)].find(e=>e.offsetParent&&!e.disabled);if(!e)return null;const r=e.getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2,r.x,r.width]}});
 const W=t=>pg.waitForTimeout(t),click=async(q,w=500)=>{const r=await pg.evaluate(q=>R(q),q);if(!r){console.log('NO',q);return;}await pg.touchscreen.tap(r[0],r[1]);await W(w);return r;},st=()=>pg.evaluate(()=>JSON.stringify(__game.stats.c4)),cdp=await cx.newCDPSession(pg);

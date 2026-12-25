@@ -46,7 +46,7 @@ export class Loop{
     const s=this.sim,now=performance.now();if(!s){this.last=now;return 8;}
     if(this.jump)try{return this.rush();}catch(e){this.jump=false;this.post({type:'error',message:'This file could not be played: '+(e&&e.message||e),tape:true,token:this.token},[]);this.sim=null;return 50;}
     const dt=Math.min(.1,(now-this.last)/1000);this.last=now;
-    if(this.q.length){const q=this.q;this.q=[];for(const m of q)if(m.c==='c4preview'||m.c==='pick'||m.c==='tips')try{s.cmd(m);}catch(e){this.post({type:'warn',message:String(e)},[]);}else this.run(m);
+    if(this.q.length){const q=this.q;this.q=[];for(const m of q)if(m.c==='c4preview'||m.c==='pick'||m.c==='peek'||m.c==='tips')try{s.cmd(m);}catch(e){this.post({type:'warn',message:String(e)},[]);}else this.run(m);
       if(this.scale===0||s.still){const f=s.frame();f.token=this.token;this.send(f);}}
     if(this.scale===0)return 12;
     if(this.mode==='replay'){if(this.wait&&now<this.wait)return 8;this.wait=0;if(!this.feed(false)){const f=s.frame();f.token=this.token;this.send(f);return 8;}

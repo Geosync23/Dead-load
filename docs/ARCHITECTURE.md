@@ -73,6 +73,10 @@ At most about 420 per step; events with an `id` or `list` always get through. Fi
 | `winch` `winchTo` `winchFree` `winchOff`, `lance`, `drop` | heavier plant |
 | `wave` | `o, d, size, power` or `from [x,z], to [x,z]`; `waterClear` |
 | `phys` | `set {id: value}`; `bench` `kind fell/low/top/half, dir` degrees |
+| `peek` | `o, d` -> event `peek` with the piece a finger means: box, weight on it, own weight. Not recorded |
+| `take` | `cid`: pull that piece out cleanly -> event `take` |
+| `zone` | `x, z, w, d, yaw`: weigh what lies inside -> `stats.zone {in, out, up}` |
+| `limit` | `c4`: most charges that can be placed |
 | `view` | camera and hidden houses, so a tap hits what is visible |
 | `time` `quality` `tips` `pick` `note` | housekeeping |
 | `tape` `seek` `takeOver` | replays |

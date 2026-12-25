@@ -3,12 +3,12 @@
 import {QUIET} from './sim.js';
 import {cleanPhysics} from '../shared/physics.js';
 export const TAPE_VERSION=1,SIM_BUILD=12; // raise SIM_BUILD whenever the simulation or the buildings change in a way that alters results
-const SKIP=new Set(['c4preview','pick','tips','time','view','note']),r4=v=>typeof v==='number'?Math.round(v*1e4)/1e4:Array.isArray(v)?v.map(r4):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,r4(x)])):v;
+const SKIP=new Set(['c4preview','peek','pick','tips','time','view','note']),r4=v=>typeof v==='number'?Math.round(v*1e4)/1e4:Array.isArray(v)?v.map(r4):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,r4(x)])):v;
 export class Recorder{
   constructor(meta){this.meta=meta;this.log=[];this.hash=[];this.view=null;this.viewed='';this.seen=0;}
   /** round a command to what the file will hold, remember it, and return the version to execute */
   take(sim,m){
-    if(m.c==='c4preview'||m.c==='pick'||m.c==='tips')return m;
+    if(m.c==='c4preview'||m.c==='pick'||m.c==='peek'||m.c==='tips')return m;
     const q=r4(m);if(q.c==='view'){this.view=q;return q;}
     if(q.c==='note'){const l=this.log[this.log.length-1];if(l&&l[0]===sim.n&&l[1].c==='note')l[1]=q;else this.log.push([sim.n,q]);return null;}
     if(SKIP.has(q.c))return q;

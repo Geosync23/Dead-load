@@ -3,7 +3,7 @@ import {createRequire} from 'module';import {spawn} from 'child_process';const p
 const b=process.argv[2],port=8900+b.charCodeAt(1)%50+b.length;const srv=spawn('node',['serve.mjs',port],{stdio:'ignore'});await new Promise(r=>setTimeout(r,400));
 const br=await pw.chromium.launch(),pg=await(await br.newContext({viewport:{width:412,height:915},hasTouch:true,isMobile:true})).newPage(),L=new Set();pg.setDefaultTimeout(60000);
 pg.on('console',m=>['error','warning'].includes(m.type())&&!/ReadPixels/.test(m.text())&&L.add(m.text().slice(0,300)));pg.on('pageerror',e=>L.add('PAGEERR '+e.message));
-await pg.addInitScript(b=>{localStorage.setItem('deadload.building',b);localStorage.setItem('deadload.quality','low')},b);await pg.goto(`http://localhost:${port}/`);
+await pg.addInitScript(b=>{localStorage.setItem('deadload.building',b);localStorage.setItem('deadload.quality','low')},b);await pg.goto(`http://localhost:${port}/#free`);
 await pg.waitForFunction(()=>{const b=document.querySelector('.t-start');return b&&!b.disabled},null,{timeout:40000});await pg.evaluate(()=>document.querySelector('.t-start').click());await pg.waitForTimeout(2500);
 await pg.evaluate(()=>{window.__s=[];const h=__game.host,o=h.send;h.send=c=>{__s.push(c.c);o.call(h,c)}});
 const tap=(x,y,w)=>pg.touchscreen.tap(x,y).then(()=>pg.waitForTimeout(w));

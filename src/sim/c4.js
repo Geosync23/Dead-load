@@ -62,7 +62,7 @@ export class Planner{
     if(kind==='row'){const x=side&&Math.abs(side[0])>Math.abs(side[2]),v=x?rp[0]:rp[2],k=x?0:2;let bd=1e9;for(const e of sup)bd=Math.min(bd,Math.abs(e.c[k]-v));return sup.filter(e=>Math.abs(e.c[k]-v)<bd+.7);}
     return[...sup,...core];
   }
-  put(list,size,g){const m=this.m;this.batch++;let n=0;for(const t of list){if(!t||m.c4.length>=MAXC)break;if(m.c4.some(c=>c.cid===t.cid&&Math.hypot(...c.p.map((v,k)=>v-t.p[k]))<.3))continue;const id=m.c4Id++;m.c4.push({id,cid:t.cid,p:t.p,n:t.n,size,g,b:this.batch});m.emit({e:'c4',id,cid:t.cid,p:t.p,n:t.n,g,size});n++;}return n;}
+  put(list,size,g){const m=this.m;this.batch++;let n=0;for(const t of list){if(!t||m.c4.length>=Math.min(MAXC,this.max??MAXC))break;if(m.c4.some(c=>c.cid===t.cid&&Math.hypot(...c.p.map((v,k)=>v-t.p[k]))<.3))continue;const id=m.c4Id++;m.c4.push({id,cid:t.cid,p:t.p,n:t.n,size,g,b:this.batch});m.emit({e:'c4',id,cid:t.cid,p:t.p,n:t.n,g,size});n++;}return n;}
   place(m){this.preview({});const l=this.targets(m);if(!l||!l.length){this.m.emit({e:'miss'});return;}this.put(l,m.size??.5,m.g||1);const t=l[0];this.m.emit({e:'hit',tool:'c4',p:this.m.fromChunk(t.cid,t.p),n:t.n,k:.2});}
   preview(m){const l=m.o?this.targets(m)?.slice(0,MAXC-this.m.c4.length):null;this.m.emit({e:'c4ghost',g:m.g||1,list:(l||[]).map(t=>({p:t.p,n:t.n}))});}
   fill(m){const out=[],mode=m.mode||'columns',max=mode==='max',fl=this.floors(m.floors||'all',0,0);

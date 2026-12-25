@@ -11,6 +11,7 @@ Everything in `src/sim`. One step is 1/60 s, in this order (`Sim.step`): delayed
 | `geom.js` | Convex polyhedra: clip, Voronoi, contact patches, mass properties |
 | `lab.js` | Dials, wild forces, long falls, test bench, measurements |
 | `c4.js` | Charge placement patterns, groups, timing |
+| `rules.js` | What the game modes need: inspect and pull out a piece, landing zone, charge limit |
 | `gear.js` | Quake, winch, lance, drop weight |
 | `water.js` | Bucket, particles, flood sheet |
 | `neighbours.js` | Destructible surroundings |

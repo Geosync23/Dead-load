@@ -12,6 +12,7 @@ import { createRebar } from './rebar.js';
 import { createBalls, createCrane, createCharges, createTips, createCuts } from './balls.js';
 import { createWeights, createWinch } from './gear.js';
 import { createBucket } from './bucket.js';
+import { createMarks } from './marks.js';
 import { createWater } from './water.js';
 import { createPost } from './post.js';
 import { createCameraRig } from './camera.js';
@@ -29,6 +30,7 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
   const rebake = sky.bakeCityShadow(city.meshes);
   const chunks = createChunks(scene), hood = createHood(scene, city, chunks, rebake), props = createProps(scene), glass = createGlass(scene, chunks), steel = createSteel(scene), rebar = createRebar(scene, chunks);
   const balls = createBalls(scene), crane = createCrane(scene), weights = createWeights(scene), winch = createWinch(scene), charges = createCharges(scene), tips = createTips(scene), cuts = createCuts(scene), post = createPost(renderer), bucket = createBucket(scene), water = createWater(renderer, bucket);
+  const marks = createMarks(scene);
 
   // the building sits on layer 1 as well during x-ray, so the frozen beauty mesh keeps casting its shadow while hidden from view
   sky.sun.shadow.camera.layers.enable(0); sky.sun.shadow.camera.layers.enable(1);
@@ -103,6 +105,8 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
         case 'cut': if (ev.pts?.length > 1) cuts.add(ev.pts); break;
       }
     },
+    /** game modes: a landing zone on the ground, a frame around one piece */
+    setZone(z) { marks.setZone(z); }, pulseZone() { marks.pulse(); }, setMark(b) { marks.setMark(b); },
     setWreck(w) { crane.set(w); shadowDirty = shadowDirty || !!w; },
     setWinch(w) { winch.set(w); },
     /** CONTRACT3: moving particles + flood sheet + bucket, see water.js */
@@ -118,7 +122,7 @@ export async function createWorld(canvas, { quality = 'high' } = {}) {
     setLoadView(b) { load = !!b; }, get loadView() { return load; },
     setTips(b) { tips.show(!!b); },
     setQuality, resize,
-    render(dt = 0.016) {
+    render(dt = 0.016) { marks.update(dt);
       dt = Math.min(Math.max(dt, 0), 0.1); U.uTime.value = (U.uTime.value + dt) % 3600; frame++; adapt(dt); rig.update(dt); tips.update(dt); cuts.update();
       rebar.update(dt); charges.update(); water.update(dt); if (hood.update(dt)) fit(); const want = load ? 1 : 0; if (scanT !== want) { scanT = load ? Math.min(1, scanT + dt / 0.55) : Math.max(0, scanT - dt / 0.40); setPasses(); }
       // shadows: every frame while things move on high, every other frame below, not at all when nothing moves

@@ -42,17 +42,30 @@ Slightly unreal is fine when it is more fun: the giant bucket, the strongest qua
 | Impacts | Do not turn every impact up. Only long falls of large parts may hit harder | Most impacts already feel right |
 | Physics lab | Deep, easy, playful; also the way the owner finds new defaults | Settings can be copied as text and sent |
 
-## Game modes (pitched, not built)
-Free play stays untouched beside all of these.
-1. **Contracts:** a budget, a target, neighbours to protect. Unspent money buys better tools. Suggested as the main game.
-2. **Drop zone:** land the building inside a painted outline; scored by accuracy.
-3. **One shot:** a single charge or cut, the same building for everyone each day, replays to share. Suggested as the daily hook.
-4. **Keep it standing:** remove as much as possible before it falls.
-5. **Three acts:** three turns; the building creaks and shifts between them. This was the very first idea for the game.
-6. **Chain reaction:** one trigger, each building must knock down the next.
-7. **Inspector:** find the hidden flaw with load view and sound, then use the least force.
+## Game modes
+The splash screen (loved by the owner, leave it alone) leads to a main menu: Free destruction, or Game modes. Free play stays untouched beside all of them.
 
-Systems that already help: exact replays, `stats.hood` (damage to neighbours), `stats.lab` (tilt, speed, impact, energy), tips, charge counts per group, `run` counters in `ui.js`.
+**A mode is presented, not just explained.** Dot Plumb, site foreman, introduces it in a few short beats with camera moves, then stays: comments on what you picked, calls every turn, reacts to the outcome. Never verbose, never leaving the player guessing. Big calls ("Your turn", "Hands off", "It held") mark each phase.
+
+### Built
+**Keep It Standing.** Each turn pull out one piece; its points are the tonnes resting on it. Then ten seconds hands off. Still standing: banked. Walk away any time and keep everything; if it falls first, keep half. Twelve turns at most. The clock stops while you think, wear carries over between turns. Six buildings, three star marks each in tonnes.
+Why ten seconds: waiting for true rest took more than 25 s a turn and was dull.
+
+**Drop Zone.** Land the building inside a painted outline with a limited number of charges, three tries per job. Score: share of the surviving mass inside the paint, minus 5 per lost house (30 at most). If it stays up and charges are left, you may place them. Five jobs from straight down to The Spire along a closed street.
+
+Balance comes from bots (`test/jenga.mjs`, `test/drop.mjs`): greedy play ends after 2 to 7 turns, careful play lasts up to 16; every job has shown results from one to three stars depending on the plan.
+
+### Pitched, listed in the menu as "Later"
+1. **Contracts:** a budget, a target, neighbours to protect. Unspent money buys better tools. Suggested as the main game.
+2. **One Shot:** a single charge or cut, the same building for everyone each day, replays to share. Suggested as the daily hook.
+3. **Three Acts:** three turns; the building creaks and shifts between them. The very first idea for the game.
+4. **Chain Reaction:** one trigger, each building must knock down the next.
+5. **Inspector:** find the hidden flaw with load view and sound, then use the least force.
+
+The petrol station is a natural bonus or fine in any of them.
+
+### Dot
+Dry, warm, unhurried, fond of buildings and of tea. Thirty-one years in the trade. Speaks in one or two short sentences. Teases, never mocks. Lines come in small sets so they do not repeat at once.
 
 ## Voice
 Plain and dry. Building blurbs carry a small joke about the structure and often a hint. No exclamation marks, no lecture.

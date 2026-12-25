@@ -177,6 +177,9 @@ export function createAudio() {
     },
     ui(name, v) {
       if (!ctx) return;
+      if (name === 'talk') { play('key', .1, { rate: rr(.62, .98), gap: .03, key: 'talk' }); return; }
+      if (name === 'stamp') { play('thud', .55, { rate: v > 0 ? 1.25 : v < 0 ? .7 : 1, gap: .05, key: 'stamp', send: .25 }); if (v > 0) { play('ping', .3, { rate: 1.1, gap: .05, key: 'st1' }); play('ping', .28, { rate: 1.65, delay: .09, gap: .05, key: 'st2' }); } return; }
+      if (name === 'tick' || name === 'tock') { play('key', name === 'tock' ? .5 : .22, { rate: name === 'tock' ? .8 : 1.5, gap: .05, key: 'tick' }); return; }
       if (name === 'cutOn' || name === 'cutOff') { const on = name === 'cutOn' && !muted; to(cutter.g.gain, on ? .11 : 0, on ? .02 : .06); to(cutter.og.gain, on ? .07 : 0, on ? .02 : .06); return; }
       if (name === 'lanceOn' || name === 'lanceOff') { lanceOn = name === 'lanceOn' && !muted ? 1 : 0; to(lance.g.gain, lanceOn * .17, lanceOn ? .05 : .1); to(lance.lo.g.gain, lanceOn * .8, lanceOn ? .04 : .12); if (lanceOn) play('hammer', .15, { rate: 2, gap: .3 }); return; }
       if (name === 'drain') { play('splash', .3, { gap: .1, rate: .5, send: .3 }); return; }

@@ -10,6 +10,7 @@ import {Planner} from './c4.js';
 import {Gear} from './gear.js';
 import {Water} from './water.js';
 import {Lab} from './lab.js';
+import {Rules} from './rules.js';
 import {THINGS,TOUGH} from './neighbours.js';
 
 const DT=1/60,G=9.81;
@@ -50,7 +51,7 @@ export class Sim{
     w.step(this.eq);this.eq.clear();B.props=B.props.filter(p=>this.placeProp(p));if(B.hood)for(const t of THINGS){const s=this.addThing(t);if(s>0)B.hood.things.push({id:t.id,slot:s});}
     this.links=[];this.latent=[];this.bent=new Set();this.torn=new Set();this.linkId=1;this.c4=[];this.c4Id=1;this.balls=[];this.ballId=1;this.wreck=null;this.boomQ=[];
     this.dirty=new Set();this.impulses=[];this.standing=1;this.wasDown=false;this.strain=.4;this.topY=B.info.height;this.stepMs=0;this.chunkDirty=true;this.geoOut=new GeoWriter();this.awake=0;this.hitN=new Map();
-    this.onto=new Map();this.calmT=0;this.still=false;this.touched=false;this.rested=0;this.chOut=null;this.hash=0;this.solverQuiet=0;this.births=[];this.plan=new Planner(this);this.gear=new Gear(this);this.qname=quality;this.water=new Water(this);this.lab.apply();this.still=false;
+    this.onto=new Map();this.calmT=0;this.still=false;this.touched=false;this.rested=0;this.chOut=null;this.hash=0;this.solverQuiet=0;this.births=[];this.plan=new Planner(this);this.gear=new Gear(this);this.qname=quality;this.water=new Water(this);this.rules=new Rules(this);this.lab.apply();this.still=false;
   }
   built(){const{sim,...b}=this.B;return b;}
   /** the physics engine lives outside the garbage collector: give its memory back */
@@ -293,6 +294,7 @@ export class Sim{
       case'quality':this.q0=Q[m.quality]||this.q0;this.lab.apply();return;
       case'phys':return this.lab.set(m.set||{});
       case'bench':return this.lab.bench(m);
+      case'peek':return this.rules.peek({o:m.o,d:norm(m.d)});case'take':return this.rules.take(m);case'zone':return this.rules.setZone(m);case'limit':this.plan.max=m.c4;return;
     }
   }
   hammer(o,d,pw){
@@ -428,7 +430,7 @@ export class Sim{
     this.islands();this.pushAll();this.newLinks();S.recycle();const t2=now();
     this.sync();if(this.touched)this.footing();this.settle();if(this.n%60===0)this.lull();this.ballGlass();
     this.stepMs+=(now()-t0-this.stepMs)*.1;this.prof=[t1-t0,t2-t1,now()-t2];
-    if(this.n%6===0)this.judge();
+    if(this.n%6===0)this.judge();this.rules.step();
     if(this.verts!==this.vertsAt||this.chunkDirty||this.n%4===0){this.vertsAt=this.verts;this.chOut=this.chunkState();this.chunkDirty=false;}
     const g=this.gear,calm=!this.lab.busy&&!this.lab.wild&&!this.awake&&!this.later.length&&!this.plan.q.length&&!g.q&&!(g.tail>0)&&!g.w&&!this.water.on&&!(this.wreck&&this.wreck.held)&&(!this.extHot||this.sn.length<2);
     this.rested=calm&&(!this.touched||!this.over||this.sn.length<2)?this.rested+1:0;if(this.rested>=(this.touched?90:4))this.still=true;
@@ -616,7 +618,7 @@ export class Sim{
     for(let s=1;s<n;s++){const r=this.slots[s],o=s*8;if(!r){b[o+3]=1;continue;}b[o]=r.q[0];b[o+1]=r.q[1];b[o+2]=r.q[2];b[o+3]=r.q[3];b[o+4]=r.t[0];b[o+5]=r.t[1];b[o+6]=r.t[2];b[o+7]=1;}
     const geo=this.geoOut.empty?null:this.geoOut.done();if(geo)this.geoOut=new GeoWriter();
     const ch=this.chOut||(geo||this.chunkDirty?this.chunkState(true):null);this.chOut=null;const ev=this.events;this.events=[];const births=this.births;this.births=[];const k=this.wreck&&this.slots[this.wreck.slot];
-    return{type:'frame',water:this.water.frame(),n:this.n,time:this.time,slots:n,bodies:b,chunks:ch,geo,births,events:ev,stats:{stepMs:this.stepMs,bodies:this.bodies||0,awake:this.awake,chunks:this.live||0,standing:this.standing,topY:this.topY,maxUtil:this.strain,strain:this.strain,over:this.over||0,rubble:1-this.standing,c4:this.plan.count(),lab:this.lab.stat(),quake:this.gear.quakeStat(),winch:this.gear.winchStat(),water:this.water.stat(),hood:this.hood.length?{hit:this.hood.filter(h=>h.sized).length,down:this.hood.filter(h=>h.sized&&h.left<.4).length,things:this.hoodThings}:null,wreck:k?{hook:this.wreck.hook.slice(),ball:k.t.slice(),r:k.r}:null}};
+    return{type:'frame',water:this.water.frame(),n:this.n,time:this.time,slots:n,bodies:b,chunks:ch,geo,births,events:ev,stats:{stepMs:this.stepMs,bodies:this.bodies||0,awake:this.awake,chunks:this.live||0,standing:this.standing,topY:this.topY,maxUtil:this.strain,strain:this.strain,over:this.over||0,rubble:1-this.standing,c4:this.plan.count(),t:this.time,moving:this.moving||0,zone:this.rules.zs,lab:this.lab.stat(),quake:this.gear.quakeStat(),winch:this.gear.winchStat(),water:this.water.stat(),hood:this.hood.length?{hit:this.hood.filter(h=>h.sized).length,down:this.hood.filter(h=>h.sized&&h.left<.4).length,things:this.hoodThings}:null,wreck:k?{hook:this.wreck.hook.slice(),ball:k.t.slice(),r:k.r}:null}};
   }
   judge(){let m=0,top=0,live=0;const S=this.S;for(const i of this.sn)if(i&&!this.nbOf(i)){m+=S.m[i];}for(let i=1;i<S.n;i++)if(S.alive[i]&&!this.nbOf(i))live++;for(const i of this.sn)if(!this.nbOf(i))top=Math.max(top,S.c[i*3+1]);
     if(this.hood.length&&this.n%30===0)for(const h of this.hood)if(h.sized)h.left=0;if(this.hood.length&&this.n%30===0){for(const i of this.slots[0].nodes){const k=this.nbOf(i);if(k)this.hood[k-1].left+=S.m[i]/this.hood[k-1].mass;}for(const h of this.hood)if(!h.sized)h.left=1;}
@@ -647,5 +649,5 @@ const acc=(m,s,F,cap)=>{if(!s)return;const a=m.get(s)||[0,0];a[0]+=F;a[1]+=cap;m
 const velAt=(r,p)=>{if(!r.cw)return r.v;const x=p[0]-r.cw[0],y=p[1]-r.cw[1],z=p[2]-r.cw[2],w=r.w;return[r.v[0]+w[1]*z-w[2]*y,r.v[1]+w[2]*x-w[0]*z,r.v[2]+w[0]*y-w[1]*x];};
 const now=()=>performance.now();
 /** commands that plan or look but do not disturb the building */
-export const QUIET=new Set(['view','pick','tips','quality','c4','c4preview','c4fill','c4undo','c4clear','c4pick','c4group','note']);
+export const QUIET=new Set(['view','pick','tips','quality','c4','c4preview','c4fill','c4undo','c4clear','c4pick','c4group','note','peek','zone','limit']);
 function clipCell(poly,s){let p=poly;const a=s[0];for(let k=1;k<s.length&&p;k++){const q=s[k],D=Math.hypot(q[0]-a[0],q[1]-a[1],q[2]-a[2]);if(D<1e-4)continue;const n=[(q[0]-a[0])/D,(q[1]-a[1])/D,(q[2]-a[2])/D];p=clip(p,...n,n[0]*(a[0]+q[0])/2+n[1]*(a[1]+q[1])/2+n[2]*(a[2]+q[2])/2,MAT.RAW);}return p;}
